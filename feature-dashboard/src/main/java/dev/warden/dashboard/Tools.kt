@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import dev.warden.data.AppTotals
 import dev.warden.data.History
 import dev.warden.data.Range
+import dev.warden.data.UsageStore
 import dev.warden.design.BarSpacer
 import dev.warden.design.IconBadge
 import dev.warden.design.Radii
@@ -191,11 +192,17 @@ internal fun ToolScreen(
 ) {
     BackHandler(onBack = onBack)
     val c = Warden.colors
-    var range by rememberSaveable { mutableStateOf(initialRange) }
-    val d = toolData(range)
+    var picked by rememberSaveable { mutableStateOf(initialRange) }
     // Data comes from Android's counters when Usage access is on (works with Warden off), else Warden's own history.
     val (access, requestAccess) = rememberUsageAccess()
-    val system = systemApps(range, access)
+    // A year and "since install" only exist in Android's counters (kept by UsageStore); history keeps 30 days.
+    val ranges = if (tool == Tool.Data && access) Range.entries else Range.entries.take(SHORT_RANGES)
+    val range = if (picked in ranges) picked else Range.Month
+    // One calendar day instead of a range (Android's counters only).
+    var pickedDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    val day = pickedDay.takeIf { tool == Tool.Data && access }
+    val d = toolData(range)
+    val system = systemApps(range, access, day)
     val usage = remember(access, system, d.all) { if (access) system.orEmpty() else d.all.asUsage() }
     val rows = remember(tool, usage) { rows(tool, usage) }
     val most = rows.maxOfOrNull { it.value }?.coerceAtLeast(1f) ?: 1f
@@ -226,18 +233,28 @@ internal fun ToolScreen(
         }
         item {
             SegmentedControl(
-                listOf(
-                    stringResource(R.string.dashboard_range_today),
-                    stringResource(R.string.dashboard_range_week),
-                    stringResource(R.string.dashboard_range_month),
-                ),
-                range.ordinal,
-                { range = Range.entries[it] },
+                ranges.map { stringResource(rangeLabel(it)) },
+                if (day != null) -1 else range.ordinal, // -1: no segment while a day is shown
+                {
+                    picked = ranges[it]
+                    pickedDay = null
+                },
                 Modifier.padding(vertical = Spacing.s),
             )
+            if (tool == Tool.Data && access) {
+                DayPicker(day) { new ->
+                    // Today is already a range; show it as one.
+                    if (new == UsageStore.dayStart(System.currentTimeMillis())) {
+                        picked = Range.Today
+                        pickedDay = null
+                    } else {
+                        pickedDay = new
+                    }
+                }
+            }
         }
         if (tool == Tool.Data && !access) item { UsageAccessCard(requestAccess) }
-        if (tool == Tool.Data && rows.isNotEmpty()) item { DataOverview(usage, range, system = access) }
+        if (tool == Tool.Data && rows.isNotEmpty()) item { DataOverview(usage, range, system = access, day = day) }
         if (tool == Tool.Trackers) {
             item { TrackerCompanies(d.domains, range) }
         } else if (rows.isEmpty()) {
@@ -307,6 +324,7 @@ private fun UsageCaption(u: Usage) {
 }
 
 private val CAPTION_LABEL_WIDTH = 56.dp
+private const val SHORT_RANGES = 3 // Today, Week, Month
 
 /** Every company seen, with what it does and which of its domains were contacted. */
 @Composable
@@ -315,13 +333,7 @@ private fun TrackerCompanies(domains: List<String>, range: Range) {
     val t = remember(domains) { summarizeTrackers(domains) }
     val byCompany =
         remember(domains) { domains.filter { Trackers.lookup(it) != null }.groupBy { Trackers.lookup(it)!!.company } }
-    val period = stringResource(
-        when (range) {
-            Range.Today -> R.string.dashboard_period_today
-            Range.Week -> R.string.dashboard_period_week
-            Range.Month -> R.string.dashboard_period_month
-        },
-    )
+    val period = stringResource(period(range))
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         Text(
             if (t.trackers == 0) {

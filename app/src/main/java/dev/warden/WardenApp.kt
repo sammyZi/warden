@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Build
 import dev.warden.data.CrashLog
 import dev.warden.data.History
+import dev.warden.data.UsageStore
 import dev.warden.rules.Rules
 import dev.warden.settings.UpdateCheck
 import java.io.File
@@ -17,6 +18,7 @@ class WardenApp : Application() {
         CrashLog.install(this)
         Rules.init(this)
         History.init(this)
+        UsageStore.init(this)
         UpdateCheck.ensureScheduled(this)
     }
 

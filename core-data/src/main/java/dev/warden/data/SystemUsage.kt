@@ -38,8 +38,23 @@ object SystemUsage {
     /**
      * Bytes per app between [start] and [end]. System UIDs (below 10000) are merged into one "Android
      * system" row; removed apps, tethering and Warden itself (its tunnel overhead) are left out.
+     * Ranges reaching further back than Android reliably keeps are read from [UsageStore] by whole day.
      */
-    suspend fun apps(context: Context, start: Long, end: Long): List<AppUsage> = withContext(Dispatchers.IO) {
+    suspend fun apps(context: Context, start: Long, end: Long): List<AppUsage> {
+        val split = storedUntil(context, start)
+        if (split <= start) return live(context, start, end)
+        val parts = UsageStore.apps(start, minOf(end, split)) + if (end > split) live(context, split, end) else emptyList()
+        return parts.groupBy { it.uid }.map { (uid, a) ->
+            AppUsage(uid, a.sumOf { it.wifiUp }, a.sumOf { it.wifiDown }, a.sumOf { it.mobileUp }, a.sumOf { it.mobileDown })
+        }
+    }
+
+    /** Where [UsageStore]'s days end, when [start] is old enough to need them; else 0. */
+    private suspend fun storedUntil(context: Context, start: Long): Long =
+        if (start < System.currentTimeMillis() - LIVE_MS) UsageStore.sync(context) else 0
+
+    /** Android's own counters only. */
+    internal suspend fun live(context: Context, start: Long, end: Long): List<AppUsage> = withContext(Dispatchers.IO) {
         val nsm = context.getSystemService(NetworkStatsManager::class.java)
         val sums = HashMap<Int, LongArray>()
         NETWORKS.forEachIndexed { i, type ->
@@ -62,18 +77,35 @@ object SystemUsage {
         sums.map { (uid, a) -> AppUsage(uid, a[0], a[1], a[2], a[3]) }.filter { it.up + it.down > 0 }
     }
 
-    /** Whole-device bytes in [buckets] equal slices from [start] to now, oldest first. */
-    suspend fun traffic(context: Context, start: Long, buckets: Int): List<Long> = withContext(Dispatchers.IO) {
+    /** Whole-device bytes in [buckets] equal slices from [start] to [end], oldest first. */
+    suspend fun traffic(
+        context: Context,
+        start: Long,
+        buckets: Int,
+        end: Long = System.currentTimeMillis(),
+    ): List<Long> = withContext(Dispatchers.IO) {
         val nsm = context.getSystemService(NetworkStatsManager::class.java)
-        val step = (System.currentTimeMillis() - start) / buckets + 1
+        val step = (end - start) / buckets + 1
+        // Stored days have no hours, so slices shorter than a day always ask Android (zero if it forgot).
+        val split = if (step >= DAY_MS) storedUntil(context, start) else 0
+        fun device(from: Long, to: Long) = NETWORKS.sumOf { type ->
+            runCatching { nsm.querySummaryForDevice(type, null, from, to).let { it.txBytes + it.rxBytes } }.getOrDefault(0L)
+        }
         // ponytail: the system keeps ~2h buckets for recent data, so hourly columns come out lumpy; fine for a shape.
         List(buckets) { i ->
             val from = start + i * step
-            NETWORKS.sumOf { type ->
-                runCatching { nsm.querySummaryForDevice(type, null, from, from + step).let { it.txBytes + it.rxBytes } }.getOrDefault(0L)
+            val to = from + step
+            when {
+                from >= split -> device(from, to)
+                // Stored days count in the bucket their midnight falls in.
+                else -> UsageStore.total(from, minOf(to, split)) + if (to > split) device(split, to) else 0L
             }
         }
     }
+
+    /** Android reliably keeps at least this much; older ranges come from [UsageStore]. */
+    private const val DAY_MS = 24L * 3_600_000
+    private const val LIVE_MS = 32 * DAY_MS
 
     @Suppress("DEPRECATION") // TYPE_* is still what NetworkStatsManager takes.
     private val NETWORKS = listOf(ConnectivityManager.TYPE_WIFI, ConnectivityManager.TYPE_MOBILE)

@@ -11,7 +11,19 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.key
+import dev.warden.data.UsageStore
+import java.util.Calendar
+import java.util.TimeZone
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -95,20 +107,101 @@ private fun usageAccessIntent(context: Context, direct: Boolean) = Intent(Settin
     if (direct && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) data = Uri.parse("package:${context.packageName}")
 }
 
-/** Per-app usage from Android's counters for [range], or null while loading / without access. */
+/** Per-app usage from Android's counters for [range] (or one [day]), or null while loading / without access. */
 @Composable
-internal fun systemApps(range: Range, access: Boolean): List<Usage>? {
+internal fun systemApps(range: Range, access: Boolean, day: Long? = null): List<Usage>? {
     val context = LocalContext.current
-    val apps by produceState<List<Usage>?>(null, range, access) {
+    val apps by produceState<List<Usage>?>(null, range, access, day) {
         value = if (!access) {
             null
         } else {
-            SystemUsage.apps(context, History.start(range), System.currentTimeMillis())
-                .map { Usage(it.uid, it.up, it.down, it.wifi, it.mobile) }
+            val start = day ?: History.start(range)
+            val end = day?.let(UsageStore::nextDay) ?: System.currentTimeMillis()
+            SystemUsage.apps(context, start, end).map { Usage(it.uid, it.up, it.down, it.wifi, it.mobile) }
         }
     }
     return apps
 }
+
+/** "Pick a day" under the range control; a calendar from the install day to today. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DayPicker(day: Long?, onPick: (Long?) -> Unit) {
+    val c = Warden.colors
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+    ) {
+        Row(
+            Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(Radii.small)).clickable { open = true },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        ) {
+            Icon(painterResource(DesignR.drawable.ph_calendar_blank), null, Modifier.size(20.dp), tint = if (day != null) c.accentInk else c.muted)
+            Text(
+                if (day == null) stringResource(R.string.data_pick_day) else dayText(day),
+                style = Warden.type.body,
+                color = if (day != null) c.text else c.muted,
+            )
+        }
+        if (day != null) {
+            Box(
+                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(Radii.small)).clickable { onPick(null) }.padding(horizontal = Spacing.s),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(stringResource(R.string.data_clear_day), style = Warden.type.label, color = c.muted)
+            }
+        }
+    }
+    if (open) {
+        val today = UsageStore.dayStart(System.currentTimeMillis())
+        val first = minOf(UsageStore.installDay, today)
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = (day ?: today).asUtcDate(),
+            yearRange = yearOf(first)..yearOf(today),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis.fromUtcDate() in first..today
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton({
+                    open = false
+                    state.selectedDateMillis?.let { onPick(it.fromUtcDate()) }
+                }) { Text(stringResource(R.string.data_pick_day_done)) }
+            },
+            dismissButton = { TextButton({ open = false }) { Text(stringResource(R.string.data_pick_day_cancel)) } },
+        ) { DatePicker(state) }
+    }
+}
+
+/** "Wed, Dec 3, 2026". */
+private fun dayText(day: Long): String {
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEMMMdy")
+    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(day))
+}
+
+// The date picker speaks UTC midnights; Warden's days are local midnights.
+private fun Long.asUtcDate(): Long {
+    val local = Calendar.getInstance().apply { timeInMillis = this@asUtcDate }
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
+    }.timeInMillis
+}
+
+private fun Long.fromUtcDate(): Long {
+    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = this@fromUtcDate }
+    return Calendar.getInstance().apply {
+        clear()
+        set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH))
+    }.timeInMillis
+}
+
+private fun yearOf(time: Long) = Calendar.getInstance().apply { timeInMillis = time }.get(Calendar.YEAR)
 
 /** Shown on the Data screen until Usage access is on. */
 @Composable
@@ -133,24 +226,31 @@ internal fun UsageAccessCard(onAllow: () -> Unit) {
  * when it happened with the busiest moment spelled out, then the apps list below takes over.
  */
 @Composable
-internal fun DataOverview(apps: List<Usage>, range: Range, system: Boolean) {
+internal fun DataOverview(apps: List<Usage>, range: Range, system: Boolean, day: Long? = null) {
     val c = Warden.colors
     val context = LocalContext.current
     val up = apps.sumOf { it.up }
     val down = apps.sumOf { it.down }
     val total = up + down
+    // A picked day reads like Today: hourly columns from midnight.
+    val start = day ?: History.start(range)
+    val end = day?.let(UsageStore::nextDay) ?: System.currentTimeMillis()
+    val buckets = if (day != null) Range.Today.buckets else range.buckets
+    val labels = if (day != null) Range.Today else range
     val ownTraffic by remember(range) { History.traffic(range) }.collectAsState(emptyList())
-    val systemTraffic by produceState(emptyList<Long>(), range, system) {
-        if (system) value = SystemUsage.traffic(context, History.start(range), range.buckets)
+    val systemTraffic by produceState(emptyList<Long>(), range, system, day) {
+        value = emptyList()
+        if (system) value = SystemUsage.traffic(context, start, buckets, end)
     }
     val traffic = if (system) systemTraffic else ownTraffic
+    val periodText = if (day != null) stringResource(R.string.data_on_day, dayText(day)) else stringResource(period(range))
 
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xl)) {
         // 1. The answer.
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(formatBytes(total), style = Warden.type.display.tabular())
             Text(
-                stringResource(if (system) R.string.data_total_system else R.string.data_total, stringResource(period(range))),
+                stringResource(if (system) R.string.data_total_system else R.string.data_total, periodText),
                 style = Warden.type.body,
                 color = c.muted,
             )
@@ -190,15 +290,22 @@ internal fun DataOverview(apps: List<Usage>, range: Range, system: Boolean) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 SectionLabel(stringResource(R.string.data_over_time))
                 val peak = traffic.indices.maxBy { traffic[it] }
-                val step = (System.currentTimeMillis() - History.start(range)) / range.buckets + 1
+                val step = (end - start) / buckets + 1
                 Text(
-                    stringResource(R.string.data_busiest, slotLabel(range, History.start(range) + peak * step), formatBytes(traffic[peak])),
+                    stringResource(R.string.data_busiest, slotLabel(labels, start + peak * step), formatBytes(traffic[peak])),
                     style = Warden.type.body,
                 )
-                Columns(traffic, c.accentInk, Modifier.fillMaxWidth().height(120.dp), highlight = peak)
+                // Keyed so a new period redraws from the left.
+                key(start) {
+                    Columns(traffic, c.accentInk, Modifier.fillMaxWidth().height(120.dp), highlight = peak)
+                }
                 Row {
-                    Text(stringResource(startLabel(range)), Modifier.weight(1f), style = Warden.type.caption, color = c.muted)
-                    Text(stringResource(R.string.dashboard_activity_end), style = Warden.type.caption, color = c.muted)
+                    Text(stringResource(startLabel(labels)), Modifier.weight(1f), style = Warden.type.caption, color = c.muted)
+                    Text(
+                        stringResource(if (day != null) R.string.data_day_end else R.string.dashboard_activity_end),
+                        style = Warden.type.caption,
+                        color = c.muted,
+                    )
                 }
             }
         }
@@ -234,12 +341,13 @@ private fun NetworkCard(@DrawableRes icon: Int, hue: Color, label: String, bytes
     }
 }
 
-/** "2 PM" today, "Tue 6 PM" over a week, "Oct 28" over a month. */
+/** "2 PM" today, "Tue 6 PM" over a week, "Oct 28" over a month, "Oct 28, 2026" over longer. */
 private fun slotLabel(range: Range, time: Long): String {
     val skeleton = when (range) {
         Range.Today -> "ha"
         Range.Week -> "EEEha"
         Range.Month -> "MMMd"
+        Range.Year, Range.All -> "yMMMd"
     }
     val pattern = android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)
     return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(time))
@@ -270,16 +378,28 @@ private fun Columns(values: List<Long>, color: Color, modifier: Modifier, highli
     }
 }
 
-private fun period(range: Range) = when (range) {
+internal fun rangeLabel(range: Range) = when (range) {
+    Range.Today -> R.string.dashboard_range_today
+    Range.Week -> R.string.dashboard_range_week
+    Range.Month -> R.string.dashboard_range_month
+    Range.Year -> R.string.dashboard_range_year
+    Range.All -> R.string.dashboard_range_all
+}
+
+internal fun period(range: Range) = when (range) {
     Range.Today -> R.string.dashboard_period_today
     Range.Week -> R.string.dashboard_period_week
     Range.Month -> R.string.dashboard_period_month
+    Range.Year -> R.string.dashboard_period_year
+    Range.All -> R.string.dashboard_period_all
 }
 
-private fun startLabel(range: Range) = when (range) {
+internal fun startLabel(range: Range) = when (range) {
     Range.Today -> R.string.dashboard_activity_midnight
     Range.Week -> R.string.dashboard_activity_week_ago
     Range.Month -> R.string.dashboard_activity_month_ago
+    Range.Year -> R.string.dashboard_activity_year_ago
+    Range.All -> R.string.dashboard_activity_install
 }
 
 private const val CHART_MS = 900

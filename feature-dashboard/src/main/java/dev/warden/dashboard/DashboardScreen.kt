@@ -207,13 +207,7 @@ fun DashboardScreen(
             ToolsGrid(range, vpnCountry) { tool = it }
             Spacer(Modifier.height(Spacing.xl))
             SectionLabel(
-                stringResource(R.string.dashboard_activity) + " · " + stringResource(
-                    when (range) {
-                        Range.Today -> R.string.dashboard_range_today
-                        Range.Week -> R.string.dashboard_range_week
-                        Range.Month -> R.string.dashboard_range_month
-                    },
-                ),
+                stringResource(R.string.dashboard_activity) + " · " + stringResource(rangeLabel(range)),
             )
             Spacer(Modifier.height(Spacing.s))
             if (activity.any { it > 0 }) {
@@ -221,13 +215,7 @@ fun DashboardScreen(
                     activity,
                     c.accentInk,
                     Modifier.fillMaxWidth().height(120.dp),
-                    startLabel = stringResource(
-                        when (range) {
-                            Range.Today -> R.string.dashboard_activity_midnight
-                            Range.Week -> R.string.dashboard_activity_week_ago
-                            Range.Month -> R.string.dashboard_activity_month_ago
-                        },
-                    ),
+                    startLabel = stringResource(startLabel(range)),
                     endLabel = stringResource(R.string.dashboard_activity_end),
                 )
             } else {

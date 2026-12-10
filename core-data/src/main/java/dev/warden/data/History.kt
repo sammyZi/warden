@@ -27,8 +27,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** How far back a view looks. */
-enum class Range(val buckets: Int) { Today(24), Week(28), Month(30) }
+/** How far back a view looks. Year and All are for Android's data counters only (history keeps 30 days). */
+enum class Range(val buckets: Int) { Today(24), Week(28), Month(30), Year(12), All(12) }
 
 /**
  * Persistent history: drains the engine every [FLUSH_MS] into Room in one transaction (spec: batch
@@ -195,16 +195,16 @@ object History {
     /** Every distinct domain contacted in [range] (for tracker summaries). */
     fun domains(range: Range): Flow<List<String>> = ticking { dao.domains(start(range)) }.whileVisible()
 
-    /** Start of [range]: midnight today, or N days back. */
+    /** Start of [range]: midnight today, N days back, or midnight of the install day. */
     fun start(range: Range): Long = when (range) {
-        Range.Today -> Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+        Range.Today -> UsageStore.dayStart(System.currentTimeMillis())
         Range.Week -> System.currentTimeMillis() - TimeUnit.DAYS.toMillis(WEEK_DAYS)
         Range.Month -> System.currentTimeMillis() - TimeUnit.DAYS.toMillis(KEEP_DAYS)
+        Range.Year -> Calendar.getInstance().apply {
+            timeInMillis = UsageStore.dayStart(System.currentTimeMillis())
+            add(Calendar.YEAR, -1)
+        }.timeInMillis
+        Range.All -> UsageStore.installDay
     }
 
     private fun NetEvent.toRow(screenOn: Boolean) = ConnectionRow(

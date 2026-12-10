@@ -46,7 +46,7 @@ internal fun DataUsedCard(uid: Int) {
     val access = SystemUsage.hasAccess(context) // cheap; picks up a grant made on the Data screen
     // One AppUsage per range; Wi-Fi/mobile are zero when only Warden's history is available.
     val usage by produceState<List<AppUsage>?>(null, uid, access) {
-        value = Range.entries.map { range ->
+        value = listOf(Range.Today, Range.Week, Range.Month).map { range ->
             if (access) {
                 SystemUsage.apps(context, History.start(range), System.currentTimeMillis()).firstOrNull { it.uid == uid }
             } else {

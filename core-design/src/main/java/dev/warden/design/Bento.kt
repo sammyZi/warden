@@ -253,7 +253,10 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
             if (Warden.reduceMotion) snap() else spring(dampingRatio = 0.75f, stiffness = 420f),
             label = "segment",
         )
-        Box(Modifier.offset(x = x).width(segment).fillMaxHeight().background(c.primary, RoundedCornerShape(50)))
+        // selected = -1 means none (e.g. a picked day stands in for the range).
+        if (selected in options.indices) {
+            Box(Modifier.offset(x = x).width(segment).fillMaxHeight().background(c.primary, RoundedCornerShape(50)))
+        }
         Row(Modifier.fillMaxSize().selectableGroup()) {
             options.forEachIndexed { i, label ->
                 Box(
