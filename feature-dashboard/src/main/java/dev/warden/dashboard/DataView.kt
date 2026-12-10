@@ -11,19 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.key
 import dev.warden.data.UsageStore
-import java.util.Calendar
-import java.util.TimeZone
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -123,85 +113,11 @@ internal fun systemApps(range: Range, access: Boolean, day: Long? = null): List<
     return apps
 }
 
-/** "Pick a day" under the range control; a calendar from the install day to today. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun DayPicker(day: Long?, onPick: (Long?) -> Unit) {
-    val c = Warden.colors
-    var open by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-    ) {
-        Row(
-            Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(Radii.small)).clickable { open = true },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-        ) {
-            Icon(painterResource(DesignR.drawable.ph_calendar_blank), null, Modifier.size(20.dp), tint = if (day != null) c.accentInk else c.muted)
-            Text(
-                if (day == null) stringResource(R.string.data_pick_day) else dayText(day),
-                style = Warden.type.body,
-                color = if (day != null) c.text else c.muted,
-            )
-        }
-        if (day != null) {
-            Box(
-                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(Radii.small)).clickable { onPick(null) }.padding(horizontal = Spacing.s),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(stringResource(R.string.data_clear_day), style = Warden.type.label, color = c.muted)
-            }
-        }
-    }
-    if (open) {
-        val today = UsageStore.dayStart(System.currentTimeMillis())
-        val first = minOf(UsageStore.installDay, today)
-        val state = rememberDatePickerState(
-            initialSelectedDateMillis = (day ?: today).asUtcDate(),
-            yearRange = yearOf(first)..yearOf(today),
-            selectableDates = object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis.fromUtcDate() in first..today
-            },
-        )
-        DatePickerDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton({
-                    open = false
-                    state.selectedDateMillis?.let { onPick(it.fromUtcDate()) }
-                }) { Text(stringResource(R.string.data_pick_day_done)) }
-            },
-            dismissButton = { TextButton({ open = false }) { Text(stringResource(R.string.data_pick_day_cancel)) } },
-        ) { DatePicker(state) }
-    }
-}
-
 /** "Wed, Dec 3, 2026". */
 private fun dayText(day: Long): String {
     val pattern = android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEMMMdy")
     return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(day))
 }
-
-// The date picker speaks UTC midnights; Warden's days are local midnights.
-private fun Long.asUtcDate(): Long {
-    val local = Calendar.getInstance().apply { timeInMillis = this@asUtcDate }
-    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-        clear()
-        set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
-    }.timeInMillis
-}
-
-private fun Long.fromUtcDate(): Long {
-    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = this@fromUtcDate }
-    return Calendar.getInstance().apply {
-        clear()
-        set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH))
-    }.timeInMillis
-}
-
-private fun yearOf(time: Long) = Calendar.getInstance().apply { timeInMillis = time }.get(Calendar.YEAR)
 
 /** Shown on the Data screen until Usage access is on. */
 @Composable
@@ -384,6 +300,13 @@ internal fun rangeLabel(range: Range) = when (range) {
     Range.Month -> R.string.dashboard_range_month
     Range.Year -> R.string.dashboard_range_year
     Range.All -> R.string.dashboard_range_all
+}
+
+/** Single words for the Data screen, where five ranges share the row with the calendar button. */
+internal fun shortRangeLabel(range: Range) = when (range) {
+    Range.Week -> R.string.data_range_week
+    Range.Month -> R.string.data_range_month
+    else -> rangeLabel(range)
 }
 
 internal fun period(range: Range) = when (range) {

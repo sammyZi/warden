@@ -49,6 +49,15 @@ object SystemUsage {
         }
     }
 
+    /** Bytes per day (local midnight → bytes) from [from] up to [to], for the calendar. Today comes live. */
+    suspend fun daily(context: Context, from: Long, to: Long): Map<Long, Long> {
+        val split = UsageStore.sync(context)
+        val days = if (split > from) UsageStore.daily(from, minOf(to, split)) else emptyMap()
+        val today = UsageStore.dayStart(System.currentTimeMillis())
+        if (today !in from until to) return days
+        return days + (today to live(context, today, System.currentTimeMillis()).sumOf { it.up + it.down })
+    }
+
     /** Where [UsageStore]'s days end, when [start] is old enough to need them; else 0. */
     private suspend fun storedUntil(context: Context, start: Long): Long =
         if (start < System.currentTimeMillis() - LIVE_MS) UsageStore.sync(context) else 0

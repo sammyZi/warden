@@ -37,7 +37,15 @@ interface UsageDao {
 
     @Query("SELECT COALESCE(SUM(wifiUp + wifiDown + mobileUp + mobileDown), 0) FROM usage_days WHERE day >= :from AND day < :to")
     suspend fun total(from: Long, to: Long): Long
+
+    @Query(
+        """SELECT day, SUM(wifiUp + wifiDown + mobileUp + mobileDown) AS bytes FROM usage_days
+           WHERE day >= :from AND day < :to GROUP BY day""",
+    )
+    suspend fun daily(from: Long, to: Long): List<DayBytes>
 }
+
+data class DayBytes(val day: Long, val bytes: Long)
 
 // Its own file, not warden.db: that one is rebuilt on schema changes, and this must survive for years.
 @Database(entities = [UsageDay::class], version = 1, exportSchema = false)
@@ -96,6 +104,8 @@ object UsageStore {
         dao.apps(from, to).map { AppUsage(it.uid, it.wifiUp, it.wifiDown, it.mobileUp, it.mobileDown) }
 
     internal suspend fun total(from: Long, to: Long): Long = dao.total(from, to)
+
+    internal suspend fun daily(from: Long, to: Long): Map<Long, Long> = dao.daily(from, to).associate { it.day to it.bytes }
 
     fun dayStart(time: Long): Long = Calendar.getInstance().apply {
         timeInMillis = time

@@ -48,6 +48,14 @@ import dev.warden.data.AppTotals
 import dev.warden.data.History
 import dev.warden.data.Range
 import dev.warden.data.UsageStore
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import dev.warden.design.Motion
 import dev.warden.design.BarSpacer
 import dev.warden.design.IconBadge
 import dev.warden.design.Radii
@@ -200,6 +208,7 @@ internal fun ToolScreen(
     val range = if (picked in ranges) picked else Range.Month
     // One calendar day instead of a range (Android's counters only).
     var pickedDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var calendarOpen by rememberSaveable { mutableStateOf(false) }
     val day = pickedDay.takeIf { tool == Tool.Data && access }
     val d = toolData(range)
     val system = systemApps(range, access, day)
@@ -232,24 +241,42 @@ internal fun ToolScreen(
             Text(stringResource(about(tool)), style = Warden.type.body, color = c.muted)
         }
         item {
-            SegmentedControl(
-                ranges.map { stringResource(rangeLabel(it)) },
-                if (day != null) -1 else range.ordinal, // -1: no segment while a day is shown
-                {
-                    picked = ranges[it]
+            val days = tool == Tool.Data && access
+            // Today is already a range; picking it (or stepping onto it) shows it as one.
+            val pickDay: (Long) -> Unit = { new ->
+                calendarOpen = false
+                if (new >= UsageStore.dayStart(System.currentTimeMillis())) {
+                    picked = Range.Today
                     pickedDay = null
-                },
-                Modifier.padding(vertical = Spacing.s),
-            )
-            if (tool == Tool.Data && access) {
-                DayPicker(day) { new ->
-                    // Today is already a range; show it as one.
-                    if (new == UsageStore.dayStart(System.currentTimeMillis())) {
-                        picked = Range.Today
-                        pickedDay = null
-                    } else {
-                        pickedDay = new
+                } else {
+                    pickedDay = new
+                }
+            }
+            Column(Modifier.padding(vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    SegmentedControl(
+                        // Five options need the short words to fit beside the calendar button.
+                        ranges.map { stringResource(if (days) shortRangeLabel(it) else rangeLabel(it)) },
+                        if (day != null) -1 else range.ordinal, // -1: no segment while a day is shown
+                        {
+                            picked = ranges[it]
+                            pickedDay = null
+                            calendarOpen = false
+                        },
+                        Modifier.weight(1f),
+                    )
+                    if (days) CalendarButton(active = calendarOpen || day != null) { calendarOpen = !calendarOpen }
+                }
+                if (days) {
+                    val reduceMotion = Warden.reduceMotion
+                    AnimatedVisibility(
+                        calendarOpen,
+                        enter = if (reduceMotion) EnterTransition.None else expandVertically(Motion.emphasized(Motion.LONG)) + fadeIn(),
+                        exit = if (reduceMotion) ExitTransition.None else shrinkVertically(Motion.emphasized(Motion.MEDIUM)) + fadeOut(),
+                    ) {
+                        DayCalendar(day, pickDay)
                     }
+                    if (day != null && !calendarOpen) DayStepper(day, pickDay) { calendarOpen = true }
                 }
             }
         }
