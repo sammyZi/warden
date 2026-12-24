@@ -29,7 +29,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +61,10 @@ import androidx.annotation.DrawableRes
 import androidx.compose.material3.Icon
 import androidx.compose.ui.res.painterResource
 import dev.warden.design.Radii
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -101,17 +104,34 @@ private fun usageAccessIntent(context: Context, direct: Boolean) = Intent(Settin
 @Composable
 internal fun systemApps(range: Range, access: Boolean, day: Long? = null): List<Usage>? {
     val context = LocalContext.current
-    val apps by produceState<List<Usage>?>(null, range, access, day) {
-        value = if (!access) {
-            null
-        } else {
-            val start = day ?: History.start(range)
-            val end = day?.let(UsageStore::nextDay) ?: System.currentTimeMillis()
-            SystemUsage.apps(context, start, end).map { Usage(it.uid, it.up, it.down, it.wifi, it.mobile) }
+    return refreshed(range, access, day) {
+        if (!access) return@refreshed null
+        val start = day ?: History.start(range)
+        val end = day?.let(UsageStore::nextDay) ?: System.currentTimeMillis()
+        SystemUsage.apps(context, start, end).map { Usage(it.uid, it.up, it.down, it.wifi, it.mobile) }
+    }
+}
+
+/**
+ * [load]'s result, read again when Warden comes back on screen and every minute while it's there: Android's
+ * counters don't announce changes. Null until the first read for these [keys], never the previous keys' result.
+ */
+@Composable
+private fun <T : Any> refreshed(vararg keys: Any?, load: suspend () -> T?): T? {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var value by remember(*keys) { mutableStateOf<T?>(null) }
+    LaunchedEffect(lifecycle, *keys) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = load()
+                delay(REFRESH_MS)
+            }
         }
     }
-    return apps
+    return value
 }
+
+private const val REFRESH_MS = 60_000L
 
 /** "Wed, Dec 3, 2026". */
 private fun dayText(day: Long): String {
@@ -154,10 +174,11 @@ internal fun DataOverview(apps: List<Usage>, range: Range, system: Boolean, day:
     val buckets = if (day != null) Range.Today.buckets else range.buckets
     val labels = if (day != null) Range.Today else range
     val ownTraffic by remember(range) { History.traffic(range) }.collectAsState(emptyList())
-    val systemTraffic by produceState(emptyList<Long>(), range, system, day) {
-        value = emptyList()
-        if (system) value = SystemUsage.traffic(context, start, buckets, end)
-    }
+    val systemTraffic = refreshed(range, system, day) {
+        if (!system) return@refreshed null
+        // Worked out per read, not taken from above: a refresh covers up to now.
+        SystemUsage.traffic(context, day ?: History.start(range), buckets, day?.let(UsageStore::nextDay) ?: System.currentTimeMillis())
+    }.orEmpty()
     val traffic = if (system) systemTraffic else ownTraffic
     val periodText = if (day != null) stringResource(R.string.data_on_day, dayText(day)) else stringResource(period(range))
 
@@ -211,8 +232,8 @@ internal fun DataOverview(apps: List<Usage>, range: Range, system: Boolean, day:
                     stringResource(R.string.data_busiest, slotLabel(labels, start + peak * step), formatBytes(traffic[peak])),
                     style = Warden.type.body,
                 )
-                // Keyed so a new period redraws from the left.
-                key(start) {
+                // Keyed so a new period redraws from the left. Not by start: that moves with the clock.
+                key(range, day) {
                     Columns(traffic, c.accentInk, Modifier.fillMaxWidth().height(120.dp), highlight = peak)
                 }
                 Row {

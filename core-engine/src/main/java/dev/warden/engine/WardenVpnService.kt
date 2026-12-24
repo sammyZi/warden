@@ -87,7 +87,6 @@ class WardenVpnService : VpnService(), Bridge {
     @Volatile private var underlying6: Boolean? = null
 
     @Volatile private var cellular = false // per-app rules differ for Wi-Fi and mobile data
-    private val ids = AtomicLong()
     private val mainHandler by lazy { Handler(mainLooper) }
     private val cm by lazy { getSystemService(ConnectivityManager::class.java) }
 
@@ -143,13 +142,16 @@ class WardenVpnService : VpnService(), Bridge {
         return START_STICKY
     }
 
+    /**
+     * Builds the tunnel; on a rebuild, replaces the running one. The new interface goes up first and
+     * Android moves traffic straight onto it: closing the old one before let apps go around Warden for a moment.
+     */
     private fun connect() {
         val lp = cm.getLinkProperties(cm.activeNetwork)
         // Only claim IPv6 when the real network has it; then route all global unicast v6 so none leaks.
         // On a rebuild the active network can briefly be our own VPN, so prefer what the callback last saw.
         cellular = cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
         val has6 = underlying6 ?: hasIpv6(lp)
-        tunnelHas6 = has6
 
         val builder = Builder()
             .setSession(getString(R.string.engine_session))
@@ -167,6 +169,8 @@ class WardenVpnService : VpnService(), Bridge {
                 .addDnsServer(DNS6)
         }
         val pfd = builder.establish() ?: error("VPN consent missing")
+        teardown() // the old tunnel, if any; packets wait in the new interface until firestack reads it
+        tunnelHas6 = has6
 
         // firestack dups the fd and closes its copy on disconnect; we close ours right away (as Rethink
         // does). Handing over the original instead leaked it, so the VPN (key icon) outlived Stop.
@@ -325,13 +329,12 @@ class WardenVpnService : VpnService(), Bridge {
 
     /** Rebuild the tunnel in place, e.g. after the excluded-apps list changed. */
     private fun reconnect() {
-        if (tunnel == null) return
-        teardown()
+        val old = tunnel ?: return
         try {
             connect()
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) { // firestack throws plain Exception
             Log.e(TAG, "tunnel restart failed", e)
-            shutdown()
+            if (tunnel !== old) shutdown() // else it failed before the swap: the old tunnel still protects
         }
     }
 
@@ -541,6 +544,10 @@ class WardenVpnService : VpnService(), Bridge {
     override fun onProxyUpdated(id: String, handle: String) = Unit
 
     companion object {
+        // Per process, not per service: History keys rows by these, and a restarted service that counted
+        // from 1 again had its events dropped as duplicates.
+        private val ids = AtomicLong()
+
         fun start(context: Context) {
             context.startForegroundService(Intent(context, WardenVpnService::class.java))
         }

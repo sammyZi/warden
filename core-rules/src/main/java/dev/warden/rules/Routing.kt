@@ -83,7 +83,8 @@ object Routing {
     }
 
     fun set(uid: Int, route: Route) {
-        if (route == route(uid)) return
+        // Against the app's own choice, not route(uid): that one is Vpn for everyone while "all apps" is on.
+        if (route == (_routes.value[uid] ?: Route.Direct)) return
         prefs.edit().apply { if (route == Route.Direct) remove(APP + uid) else putString(APP + uid, route.name) }.apply()
         _routes.value = if (route == Route.Direct) _routes.value - uid else _routes.value + (uid to route)
         // The VPN watches [routes] and [wireGuard] and sets Tor/WireGuard up or down on the running tunnel.

@@ -79,6 +79,15 @@ interface ConnectionDao {
     )
     fun stats(since: Long): Flow<RangeStats>
 
+    @Query(
+        """SELECT COALESCE(SUM(blocked), 0) AS blocked, COALESCE(SUM(kind != 'dns'), 0) AS connections, 1 AS apps,
+           COUNT(DISTINCT domain) AS domains, COALESCE(SUM(bytesUp + bytesDown), 0) AS bytes FROM connections WHERE uid = :uid""",
+    )
+    fun appStats(uid: Int): Flow<RangeStats>
+
+    @Query("SELECT * FROM connections WHERE uid = :uid ORDER BY time DESC LIMIT :limit")
+    fun appEvents(uid: Int, limit: Int): Flow<List<ConnectionRow>>
+
     @Query("SELECT (time - :since) / :bucketMs AS bucket, COUNT(*) AS count FROM connections WHERE time >= :since GROUP BY bucket")
     fun activity(since: Long, bucketMs: Long): Flow<List<Bucket>>
 

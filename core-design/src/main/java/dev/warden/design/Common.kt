@@ -27,8 +27,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.TextAutoSize
 import kotlinx.coroutines.delay
+import android.text.format.DateUtils
+import java.text.DateFormat
 import java.text.NumberFormat
+import java.util.Date
 import kotlin.math.roundToInt
+
+/** [clock]'s time for today, with the date in front for anything older: a bare "10:32" could be days ago. */
+fun formatWhen(time: Long, clock: DateFormat): String =
+    (if (DateUtils.isToday(time)) clock else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)).format(Date(time))
 
 /** Byte count with a real unit: 812 B, 4.1 KB, 340 MB, 1.7 GB, 2.3 TB (1024 steps). */
 fun formatBytes(n: Long): String {

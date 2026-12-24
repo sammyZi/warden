@@ -38,12 +38,16 @@ object SystemUsage {
     /**
      * Bytes per app between [start] and [end]. System UIDs (below 10000) are merged into one "Android
      * system" row; removed apps, tethering and Warden itself (its tunnel overhead) are left out.
-     * Ranges reaching further back than Android reliably keeps are read from [UsageStore] by whole day.
+     * Ranges reaching further back than Android reliably keeps are read from [UsageStore] by whole day, plus
+     * whatever Android still has from before Warden was installed (without it a year could be less than a month).
      */
     suspend fun apps(context: Context, start: Long, end: Long): List<AppUsage> {
         val split = storedUntil(context, start)
         if (split <= start) return live(context, start, end)
-        val parts = UsageStore.apps(start, minOf(end, split)) + if (end > split) live(context, split, end) else emptyList()
+        val installed = UsageStore.installDay
+        val before = if (start < installed) live(context, start, minOf(end, installed)) else emptyList()
+        val since = if (end > split) live(context, split, end) else emptyList()
+        val parts = before + UsageStore.apps(start, minOf(end, split)) + since
         return parts.groupBy { it.uid }.map { (uid, a) ->
             AppUsage(uid, a.sumOf { it.wifiUp }, a.sumOf { it.wifiDown }, a.sumOf { it.mobileUp }, a.sumOf { it.mobileDown })
         }
@@ -62,13 +66,19 @@ object SystemUsage {
     private suspend fun storedUntil(context: Context, start: Long): Long =
         if (start < System.currentTimeMillis() - LIVE_MS) UsageStore.sync(context) else 0
 
-    /** Android's own counters only. */
-    internal suspend fun live(context: Context, start: Long, end: Long): List<AppUsage> = withContext(Dispatchers.IO) {
+    /** Android's own counters only. A network that can't be read counts as zero, or throws when [strict]. */
+    internal suspend fun live(
+        context: Context,
+        start: Long,
+        end: Long,
+        strict: Boolean = false,
+    ): List<AppUsage> = withContext(Dispatchers.IO) {
         val nsm = context.getSystemService(NetworkStatsManager::class.java)
         val sums = HashMap<Int, LongArray>()
         NETWORKS.forEachIndexed { i, type ->
             // ponytail: a null subscriber covers mobile on Android 10+; older phones may report no mobile data.
-            val stats = runCatching { nsm.querySummary(type, null, start, end) }.getOrNull() ?: return@forEachIndexed
+            val stats = runCatching { nsm.querySummary(type, null, start, end) }
+                .getOrElse { if (strict) throw it else null } ?: return@forEachIndexed
             try {
                 val b = NetworkStats.Bucket()
                 while (stats.hasNextBucket()) {
@@ -97,6 +107,7 @@ object SystemUsage {
         val step = (end - start) / buckets + 1
         // Stored days have no hours, so slices shorter than a day always ask Android (zero if it forgot).
         val split = if (step >= DAY_MS) storedUntil(context, start) else 0
+        val installed = UsageStore.installDay
         fun device(from: Long, to: Long) = NETWORKS.sumOf { type ->
             runCatching { nsm.querySummaryForDevice(type, null, from, to).let { it.txBytes + it.rxBytes } }.getOrDefault(0L)
         }
@@ -107,7 +118,9 @@ object SystemUsage {
             when {
                 from >= split -> device(from, to)
                 // Stored days count in the bucket their midnight falls in.
-                else -> UsageStore.total(from, minOf(to, split)) + if (to > split) device(split, to) else 0L
+                else -> UsageStore.total(from, minOf(to, split)) +
+                    (if (from < installed) device(from, minOf(to, installed)) else 0L) +
+                    (if (to > split) device(split, to) else 0L)
             }
         }
     }

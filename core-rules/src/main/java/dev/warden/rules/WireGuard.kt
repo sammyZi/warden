@@ -22,7 +22,10 @@ class WireGuard private constructor(val userspace: String, val endpoint: String)
                         val key = line.substringBefore('=', "").trim().lowercase()
                         val target = section
                         ensure(key.isNotEmpty() && target != null, Problem.NotWireGuard)
-                        target[key] = line.substringAfter('=').trim()
+                        val value = line.substringAfter('=').trim()
+                        // wg-quick lets these repeat, each line adding to the list; for the rest the last one wins.
+                        val before = target[key].takeIf { key in LISTS }
+                        target[key] = if (before == null) value else "$before,$value"
                     }
                 }
             }
@@ -86,6 +89,7 @@ class WireGuard private constructor(val userspace: String, val endpoint: String)
             return bytes.joinToString("") { "%02x".format(it) }
         }
 
+        private val LISTS = setOf("address", "dns", "allowedips")
         private const val KEY_BYTES = 32
         private const val MAX_PORT = 65535
         private const val DEFAULT_DNS = "1.1.1.1"

@@ -128,10 +128,6 @@ internal fun Shell(themeMode: ThemeMode, onThemeMode: (ThemeMode) -> Unit, onRep
     var mapFocus by rememberSaveable { mutableStateOf<Int?>(null) }
     // Set when the Map was opened from an app's detail, so Back goes back to that app.
     var mapFromApp by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = tab == Tab.Map && mapFromApp) {
-        mapFromApp = false
-        tab = Tab.Apps
-    }
     val openFrom: (Int) -> Unit = {
         openApp = it
         returnTo = tab
@@ -140,6 +136,11 @@ internal fun Shell(themeMode: ThemeMode, onThemeMode: (ThemeMode) -> Unit, onRep
     // Each tab keeps its own saved state (open tool, country, scroll) while another tab is showing.
     val tabStates = rememberSaveableStateHolder()
     BackHandler(enabled = tab != Tab.Home) { tab = Tab.Home }
+    // After the one above: the last enabled handler wins.
+    BackHandler(enabled = tab == Tab.Map && mapFromApp) {
+        mapFromApp = false
+        tab = Tab.Apps
+    }
 
     val running by Engine.running.collectAsState()
     // Saved history, so lists survive restarts; the engine feeds it in 1.5s batches.
@@ -196,7 +197,7 @@ internal fun Shell(themeMode: ThemeMode, onThemeMode: (ThemeMode) -> Unit, onRep
                             blocklistScreen = { back -> BlocklistsScreen(stringResource(R.string.tab_home), back) },
                             vpnCountry = { ip -> ipCountry(context, ip) },
                         )
-                        Tab.Apps -> AppsScreen(events, apps::label, apps::icon, openApp, {
+                        Tab.Apps -> AppsScreen(apps::label, apps::icon, openApp, {
                             openApp = it
                             val back = returnTo
                             if (it == null && back != null) {

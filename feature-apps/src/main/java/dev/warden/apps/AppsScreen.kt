@@ -37,7 +37,6 @@ import dev.warden.design.Motion
 import dev.warden.design.Spacing
 import dev.warden.design.Warden
 import dev.warden.design.tabular
-import dev.warden.engine.NetEvent
 import kotlinx.coroutines.delay
 import dev.warden.design.R as DesignR
 
@@ -48,7 +47,6 @@ import dev.warden.design.R as DesignR
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppsScreen(
-    events: List<NetEvent>,
     appLabel: (Int) -> String,
     appIcon: (Int) -> ImageBitmap?,
     openUid: Int?,
@@ -85,9 +83,9 @@ fun AppsScreen(
         ) { uid ->
             val shared = Shared(this@SharedTransitionLayout, this)
             if (uid == null) {
-                AppList(events, appLabel, appIcon, shared, listState, firstAppearance, onOpen = { onOpen(it) })
+                AppList(appLabel, appIcon, shared, listState, firstAppearance, onOpen = { onOpen(it) })
             } else {
-                AppDetail(uid, events, appLabel, appIcon, shared, onBack = { onOpen(null) }, onShowOnMap = onShowOnMap)
+                AppDetail(uid, appLabel, appIcon, shared, onBack = { onOpen(null) }, onShowOnMap = onShowOnMap)
             }
         }
     }

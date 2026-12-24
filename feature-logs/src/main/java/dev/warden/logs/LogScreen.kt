@@ -72,6 +72,7 @@ import dev.warden.design.BarSpacer
 import dev.warden.design.Spacing
 import dev.warden.design.Warden
 import dev.warden.design.formatBytes
+import dev.warden.design.formatWhen
 import dev.warden.design.staggerIn
 import dev.warden.design.tabular
 import dev.warden.engine.NetEvent
@@ -184,7 +185,7 @@ private fun ColumnScope.LogList(
                         color = if (e.blocked) c.blocked else c.text,
                     )
                     Text(
-                        listOf(appLabel(e.uid), e.kind, time.format(Date(e.time))).joinToString(" · ").uppercase(),
+                        listOf(appLabel(e.uid), e.kind, formatWhen(e.time, time)).joinToString(" · ").uppercase(),
                         style = Warden.type.caption.tabular(),
                         color = c.muted,
                         maxLines = 1,

@@ -46,6 +46,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.warden.data.History
 import dev.warden.design.BarSpacer
 import dev.warden.design.EmptyState
 import dev.warden.design.FilterChip
@@ -54,18 +55,21 @@ import dev.warden.design.Spacing
 import dev.warden.design.Warden
 import dev.warden.design.staggerIn
 import dev.warden.design.tabular
-import dev.warden.engine.NetEvent
 import dev.warden.rules.AppRule
 import dev.warden.rules.AppRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dev.warden.design.R as DesignR
 
-/** One row: an installed app (or a UID seen in traffic), with what it did recently. */
-private class AppRow(val uid: Int, val packages: List<String>, val connections: Int, val domains: Int, val blocked: Int, val events: Int) {
-    // Lookups count: an app that only resolved names has still been active.
-    val active get() = events > 0
-}
+/** One row: an installed app (or a UID seen in traffic), with what it did over the saved history. */
+private class AppRow(
+    val uid: Int,
+    val packages: List<String>,
+    val connections: Int,
+    val domains: Int,
+    val blocked: Int,
+    val active: Boolean,
+)
 
 private enum class AppsFilter { Active, All, Ruled }
 
@@ -75,7 +79,6 @@ private enum class AppsFilter { Active, All, Ruled }
  */
 @Composable
 internal fun AppList(
-    events: List<NetEvent>,
     appLabel: (Int) -> String,
     appIcon: (Int) -> ImageBitmap?,
     shared: Shared,
@@ -96,18 +99,19 @@ internal fun AppList(
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(AppsFilter.Active) }
 
-    val all = remember(events, installed) {
-        val seen = events.groupBy { it.uid }
+    val totals by History.appTotals.collectAsState()
+    val all = remember(totals, installed) {
+        val seen = totals.associateBy { it.uid }
         // Warden's own lookups are recorded too; it isn't one of "your apps".
         (installed.keys + seen.keys - Process.myUid()).map { uid ->
-            val list = seen[uid].orEmpty()
+            val t = seen[uid]
             AppRow(
                 uid = uid,
                 packages = installed[uid].orEmpty(),
-                connections = list.count { it.kind != "dns" },
-                domains = list.mapNotNull { it.domain }.distinct().size,
-                blocked = list.count { it.blocked },
-                events = list.size,
+                connections = t?.connections ?: 0,
+                domains = t?.domains ?: 0,
+                blocked = t?.blocked ?: 0,
+                active = t != null, // lookups count: an app that only resolved names has still been active
             )
         }
     }

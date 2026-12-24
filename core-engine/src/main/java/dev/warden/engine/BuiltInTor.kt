@@ -70,7 +70,8 @@ object BuiltInTor {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
-            app.registerReceiver(receiver, filter)
+            // No such flag before Android 13: only a sender holding our own signature permission gets through.
+            app.registerReceiver(receiver, filter, app.packageName + STATUS_PERMISSION, null)
         }
         _state.value = TorState.Starting
         app.bindService(Intent().setClassName(app, TOR_SERVICE), connection, Context.BIND_AUTO_CREATE)
@@ -95,6 +96,7 @@ object BuiltInTor {
         start(context)
     }
 
+    private const val STATUS_PERMISSION = ".permission.TOR_STATUS" // declared in the manifest
     private const val TOR_PROCESS = ":tor" // matches android:process in the manifest
     private const val TOR_SERVICE = "org.torproject.jni.TorService"
     private const val ACTION_STATUS = "org.torproject.android.intent.action.STATUS"

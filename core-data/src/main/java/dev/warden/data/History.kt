@@ -7,6 +7,7 @@ import java.text.SimpleDateFormat
 import java.io.OutputStream
 import android.content.Context
 import android.os.PowerManager
+import android.util.Log
 import androidx.room.Room
 import dev.warden.engine.Engine
 import dev.warden.engine.NetEvent
@@ -16,6 +17,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flatMapLatest
@@ -59,17 +63,25 @@ object History {
                 )
                 // ponytail: screen state is taken at write time, so a batch spanning a screen change is labelled by its end.
                 val screenOn = power.isInteractive
-                val new = Engine.drainNew().map { it.toRow(screenOn) }
+                // Closes first: one that arrives between the two drains then waits for its row, not the other way round.
                 val closed = Engine.drainClosed()
-                if (new.isNotEmpty() || closed.isNotEmpty()) dao.write(new, closed, prefix)
+                val new = Engine.drainNew().map { it.toRow(screenOn) }
+                // A full disk loses this batch. Uncaught, it crashed the process and took the VPN down with it.
+                attempt("write") { if (new.isNotEmpty() || closed.isNotEmpty()) dao.write(new, closed, prefix) }
                 sincePrune += FLUSH_MS
                 if (sincePrune > PRUNE_EVERY_MS) {
                     sincePrune = 0
-                    dao.deleteBefore(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(KEEP_DAYS))
-                    dao.keepNewest(KEEP_ROWS)
+                    attempt("prune") {
+                        dao.deleteBefore(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(KEEP_DAYS))
+                        dao.keepNewest(KEEP_ROWS)
+                    }
                 }
             }
         }
+    }
+
+    private inline fun attempt(what: String, block: () -> Unit) {
+        runCatching(block).onFailure { Log.w("WardenHistory", "$what failed", it) }
     }
 
     private val visible = MutableStateFlow(false)
@@ -104,7 +116,7 @@ object History {
     /** Delete all saved history (and the engine's in-memory list). */
     fun clear() {
         Engine.clear()
-        scope.launch { dao.clear() }
+        scope.launch { attempt("clear") { dao.clear() } }
     }
 
     /** Connections (no DNS answers) since [since], newest first, capped at [limit]. */
@@ -150,6 +162,21 @@ object History {
 
     fun apps(range: Range, screenOffOnly: Boolean = false, limit: Int = 50): Flow<List<AppTotals>> =
         ticking { dao.apps(start(range), screenOffOnly, limit) }.whileVisible()
+
+    /**
+     * Every app in the saved history, busiest first. Shared and kept, so the Apps list has its rows (and its
+     * scroll position) at once when you come back to it.
+     */
+    val appTotals: StateFlow<List<AppTotals>> by lazy {
+        apps(Range.Month, limit = APPS).stateIn(scope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), emptyList())
+    }
+
+    /** One app's totals over the saved history. */
+    fun appStats(uid: Int): Flow<RangeStats> = dao.appStats(uid).whileVisible()
+
+    /** One app's newest events. ponytail: capped, so a very busy app's domain list covers its latest [APP_ROWS] events. */
+    fun appEvents(uid: Int): Flow<List<NetEvent>> =
+        dao.appEvents(uid, APP_ROWS).whileVisible().map { rows -> rows.map { it.toEvent() } }
 
     fun appDomains(uid: Int, range: Range): Flow<List<DomainCount>> = ticking { dao.appDomains(uid, start(range)) }.whileVisible()
 
@@ -226,6 +253,9 @@ object History {
     private const val WEEK_DAYS = 7L
     private const val KEEP_ROWS = 200_000
     private const val RECENT_ROWS = 1_000
+    private const val APP_ROWS = 2_000
+    private const val APPS = 500
+    private const val STOP_AFTER_MS = 5_000L
     private const val MAP_ROWS = 5_000
     private const val BLOCKED_ROWS = 100
     private const val EXPORT_PAGE = 5_000

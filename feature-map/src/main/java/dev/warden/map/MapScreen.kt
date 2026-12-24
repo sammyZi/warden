@@ -96,8 +96,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
-import java.util.Date
 import java.util.Locale
+import dev.warden.design.formatWhen
 import dev.warden.design.R as DesignR
 
 @Composable
@@ -473,7 +473,7 @@ private fun CountryDetail(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        listOf(appLabel(e.uid), e.kind, e.target.substringBeforeLast(':').trim('[', ']'), time.format(Date(e.time)))
+                        listOf(appLabel(e.uid), e.kind, e.target.substringBeforeLast(':').trim('[', ']'), formatWhen(e.time, time))
                             .joinToString(" · ").uppercase(),
                         style = Warden.type.caption.tabular(),
                         color = c.muted,

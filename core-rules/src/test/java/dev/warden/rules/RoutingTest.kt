@@ -30,6 +30,12 @@ class RoutingTest {
         assertEquals("2001:db8::1", wg.endpoint)
     }
 
+    @Test fun repeatedLinesAddUp() {
+        val split = conf.replace("Address = 10.64.0.2/32, fc00::2/128", "Address = 10.64.0.2/32\nAddress = fc00::2/128")
+            .replace("AllowedIPs = 0.0.0.0/0, ::/0", "AllowedIPs = 0.0.0.0/0\nAllowedIPs = ::/0")
+        assertEquals(WireGuard.parse(conf).userspace, WireGuard.parse(split).userspace)
+    }
+
     @Test fun brokenConfigsSayWhy() {
         assertThrows(IllegalArgumentException::class.java) { WireGuard.parse("hello") }
         assertThrows(IllegalArgumentException::class.java) { WireGuard.parse(conf.replace(key + "\nAddress", "abc\nAddress")) }

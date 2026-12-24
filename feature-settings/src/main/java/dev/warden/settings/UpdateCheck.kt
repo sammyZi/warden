@@ -75,6 +75,8 @@ object UpdateCheck {
         val installed = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
         val p = prefs(context)
         if (!isNewer(tag, installed) || p.getString(NOTIFIED, null) == tag) return null
+        // Alerts are off for now: leave it unmarked, so it shows once they're back on.
+        if (!context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) return null
         notify(context, tag.removePrefix("v"), json.optString("html_url", PAGE))
         p.edit().putString(NOTIFIED, tag).apply() // once per version
         return tag

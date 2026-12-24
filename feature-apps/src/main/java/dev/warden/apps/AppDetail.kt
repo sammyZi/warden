@@ -44,6 +44,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.warden.data.History
+import dev.warden.data.RangeStats
 import dev.warden.design.IconBadge
 import dev.warden.design.Motion
 import dev.warden.design.Radii
@@ -54,6 +56,7 @@ import dev.warden.design.Sparkline
 import dev.warden.design.CountUpText
 import dev.warden.design.Warden
 import dev.warden.design.formatBytes
+import dev.warden.design.formatWhen
 import dev.warden.design.Tile
 import dev.warden.design.WardenSwitch
 import dev.warden.rules.AppRule
@@ -68,7 +71,6 @@ import dev.warden.design.tabular
 import dev.warden.engine.NetEvent
 import dev.warden.engine.activity
 import java.text.DateFormat
-import java.util.Date
 import dev.warden.design.R as DesignR
 
 /** One domain (or bare IP) this app reached, with every event for it, newest first. */
@@ -86,7 +88,6 @@ private class DomainGroup(val name: String, val events: List<NetEvent>) {
 @Composable
 internal fun AppDetail(
     uid: Int,
-    events: List<NetEvent>,
     appLabel: (Int) -> String,
     appIcon: (Int) -> ImageBitmap?,
     shared: Shared,
@@ -94,14 +95,13 @@ internal fun AppDetail(
     onShowOnMap: (Int) -> Unit,
 ) {
     val c = Warden.colors
-    val mine = remember(events, uid) { events.filter { it.uid == uid } }
+    val mine by remember(uid) { History.appEvents(uid) }.collectAsState(emptyList())
+    val stats by remember(uid) { History.appStats(uid) }.collectAsState(RangeStats(0, 0, 0, 0, 0))
     val domains = remember(mine) {
         mine.groupBy { it.domain ?: it.target.substringBeforeLast(':').trim('[', ']') }
             .map { (name, list) -> DomainGroup(name, list.sortedByDescending { it.time }) }
             .sortedWith(compareByDescending<DomainGroup> { it.blocked > 0 }.thenByDescending { it.events.size })
     }
-    val connections = mine.count { it.kind != "dns" }
-    val blocked = mine.count { it.blocked }
     val time = remember { DateFormat.getTimeInstance(DateFormat.MEDIUM) }
     val name = appLabel(uid)
 
@@ -134,7 +134,7 @@ internal fun AppDetail(
                 Column(Modifier.weight(1f)) {
                     Text(name, shared.name(uid), style = Warden.type.headline, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (mine.isNotEmpty()) {
-                        SectionLabel(stringResource(R.string.apps_last_seen, time.format(Date(mine.maxOf { it.time }))))
+                        SectionLabel(stringResource(R.string.apps_last_seen, formatWhen(mine.first().time, time)))
                     }
                 }
             }
@@ -164,10 +164,10 @@ internal fun AppDetail(
             Section(stringResource(R.string.apps_section_overview)) {
                 Tile(Modifier.fillMaxWidth()) {
                     Row {
-                        Number(connections, stringResource(R.string.apps_sq_connections), c.text, Modifier.weight(1f))
+                        Number(stats.connections, stringResource(R.string.apps_sq_connections), c.text, Modifier.weight(1f))
                         Number(domains.size, stringResource(R.string.apps_sq_domains), c.text, Modifier.weight(1f))
-                        val blockedInk = if (blocked > 0) c.blocked else c.text
-                        Number(blocked, stringResource(R.string.apps_sq_blocked), blockedInk, Modifier.weight(1f))
+                        val blockedInk = if (stats.blocked > 0) c.blocked else c.text
+                        Number(stats.blocked, stringResource(R.string.apps_sq_blocked), blockedInk, Modifier.weight(1f))
                     }
                     HorizontalDivider(color = c.outline)
                     Text(stringResource(R.string.apps_activity).uppercase(), style = Warden.type.caption, color = c.muted)
@@ -234,7 +234,7 @@ private fun DomainRow(uid: Int, d: DomainGroup, most: Int, time: DateFormat, fir
                     listOfNotNull(
                         pluralStringResource(R.plurals.apps_connections, d.connections, d.connections).takeIf { d.connections > 0 },
                         pluralStringResource(R.plurals.apps_lookups, d.lookups, d.lookups).takeIf { d.lookups > 0 },
-                        time.format(Date(d.last)),
+                        formatWhen(d.last, time),
                     ).joinToString(" · "),
                     style = Warden.type.label.tabular(),
                     color = c.muted,
@@ -265,7 +265,7 @@ private fun DomainRow(uid: Int, d: DomainGroup, most: Int, time: DateFormat, fir
                     listOfNotNull(
                         e.kind.uppercase(),
                         e.target,
-                        time.format(Date(e.time)),
+                        formatWhen(e.time, time),
                         if (e.bytesUp + e.bytesDown > 0) "↑${formatBytes(e.bytesUp)} ↓${formatBytes(e.bytesDown)}" else null,
                         if (e.blocked) stringResource(R.string.apps_blocked_word).uppercase() else null,
                     ).joinToString("  ·  "),
@@ -323,7 +323,8 @@ private fun AccessCard(uid: Int, name: String) {
         HorizontalDivider(color = c.outline)
         // Skipping routes the app around the VPN entirely: no filtering, and nothing logged.
         val context = LocalContext.current
-        val packages = remember(uid) { context.packageManager.getPackagesForUid(uid)?.toList().orEmpty() }
+        val pm = context.packageManager
+        val packages = remember(uid) { runCatching { pm.getPackagesForUid(uid)?.toList() }.getOrNull().orEmpty() }
         val excluded by AppRules.excluded.collectAsState()
         val skipped = packages.isNotEmpty() && packages.any { it in excluded }
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {

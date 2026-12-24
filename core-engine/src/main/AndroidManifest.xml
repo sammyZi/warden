@@ -7,6 +7,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Guards Tor's status broadcasts before Android 13 (see BuiltInTor): only Warden's own signature holds it. -->
+    <permission
+        android:name="${applicationId}.permission.TOR_STATUS"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.TOR_STATUS" />
+
     <application>
         <!-- Exported so the system (the only holder of BIND_VPN_SERVICE) can start it for always-on VPN. -->
         <service

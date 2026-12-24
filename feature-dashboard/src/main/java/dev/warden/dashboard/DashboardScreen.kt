@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.warden.design.IconBadge
 import dev.warden.design.Motion
 import dev.warden.design.PowerButton
@@ -336,12 +337,16 @@ private const val TOP_APPS = 4
 private fun PrivateDnsWarning() {
     val context = LocalContext.current
     val c = Warden.colors
-    // Re-checked whenever Home is shown; it changes only from system settings.
-    val strict = remember {
-        if (Build.VERSION.SDK_INT < 28) return@remember null
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        cm.getLinkProperties(cm.activeNetwork)?.privateDnsServerName
-    } ?: return
+    var found by remember { mutableStateOf<String?>(null) }
+    // Checked each time Home comes back, e.g. from system settings, the only place it changes.
+    LifecycleResumeEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 28) {
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            found = cm.getLinkProperties(cm.activeNetwork)?.privateDnsServerName
+        }
+        onPauseOrDispose { }
+    }
+    val strict = found ?: return
     Spacer(Modifier.height(Spacing.m))
     Tile(Modifier.fillMaxWidth(), onClick = { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {

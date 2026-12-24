@@ -7,7 +7,7 @@ import androidx.compose.animation.animateContentSize
 import dev.warden.rules.Rules
 import dev.warden.design.Radii
 import androidx.compose.ui.draw.clip
-import java.util.Date
+import dev.warden.design.formatWhen
 import java.text.NumberFormat
 import java.text.DateFormat
 import dev.warden.design.tabular
@@ -140,7 +140,7 @@ private fun BlockedDomains() {
                 }
                 Text(
                     pluralStringResource(R.plurals.bl_blocked_apps, d.apps, d.apps) + " · " +
-                        stringResource(R.string.bl_blocked_last, time.format(Date(d.lastTime))),
+                        stringResource(R.string.bl_blocked_last, formatWhen(d.lastTime, time)),
                     style = Warden.type.label,
                     color = c.muted,
                     maxLines = 1,

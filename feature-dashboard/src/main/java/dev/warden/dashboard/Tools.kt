@@ -103,13 +103,14 @@ internal fun ToolsGrid(range: Range, vpnCountry: suspend (ip: String) -> String?
     val d = toolData(range)
     val trackers = remember(d.domains) { summarizeTrackers(d.domains) }
     val (access, _) = rememberUsageAccess()
-    val dataTotal = (systemApps(range, access) ?: d.all.asUsage()).sumOf { it.total }
+    val usage = systemApps(range, access) ?: d.all.asUsage().takeUnless { access } // null while Android's counters load
+    val dataText = usage?.let { u -> formatBytes(u.sumOf { it.total }) } ?: "…"
     val values = mapOf(
         Tool.Trackers to (
             trackers.trackers.toString() to
                 pluralStringResource(R.plurals.dashboard_n_companies, trackers.companies, trackers.companies)
             ),
-        Tool.Data to (formatBytes(dataTotal) to stringResource(if (access) R.string.tool_data_box_system else R.string.tool_data_box)),
+        Tool.Data to (dataText to stringResource(if (access) R.string.tool_data_box_system else R.string.tool_data_box)),
         Tool.Vpn to vpnBox(vpnCountry),
         Tool.Blocklists to blocklistBox(),
     )
@@ -284,6 +285,8 @@ internal fun ToolScreen(
         if (tool == Tool.Data && rows.isNotEmpty()) item { DataOverview(usage, range, system = access, day = day) }
         if (tool == Tool.Trackers) {
             item { TrackerCompanies(d.domains, range) }
+        } else if (access && system == null) {
+            Unit // still loading: neither the old range's numbers nor "nothing yet"
         } else if (rows.isEmpty()) {
             item { Text(stringResource(R.string.tool_empty), style = Warden.type.body, color = c.muted) }
         } else {

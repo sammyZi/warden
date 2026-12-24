@@ -2,6 +2,7 @@ package dev.warden.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -10,6 +11,9 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,10 +21,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.Calendar
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** One app's bytes on one day ([day] = local midnight). */
+/** One app's bytes on one day ([day] = [LocalDate.toEpochDay], so moving to another time zone can't shift it). */
 @Entity(tableName = "usage_days", primaryKeys = ["day", "uid"])
 data class UsageDay(val day: Long, val uid: Int, val wifiUp: Long, val wifiDown: Long, val mobileUp: Long, val mobileDown: Long)
 
@@ -48,9 +54,18 @@ interface UsageDao {
 data class DayBytes(val day: Long, val bytes: Long)
 
 // Its own file, not warden.db: that one is rebuilt on schema changes, and this must survive for years.
-@Database(entities = [UsageDay::class], version = 1, exportSchema = false)
+@Database(entities = [UsageDay::class], version = 2, exportSchema = false)
 abstract class UsageDb : RoomDatabase() {
     abstract fun days(): UsageDao
+}
+
+/** Version 1 keyed days by local midnight in millis, which stopped matching after a time zone change. */
+private val EPOCH_DAYS = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        val old = mutableListOf<Long>()
+        db.query("SELECT DISTINCT day FROM usage_days").use { while (it.moveToNext()) old += it.getLong(0) }
+        old.forEach { db.execSQL("UPDATE OR REPLACE usage_days SET day = ? WHERE day = ?", arrayOf<Any>(UsageStore.nearestDay(it), it)) }
+    }
 }
 
 /**
@@ -63,63 +78,84 @@ object UsageStore {
     private lateinit var dao: UsageDao
     private lateinit var prefs: SharedPreferences
 
+    private var installedAt = 0L
+
     /** Midnight of the day Warden was installed: the start of "All". */
-    var installDay = 0L
-        private set
+    val installDay get() = dayStart(installedAt)
 
     fun init(context: Context) {
         if (!started.compareAndSet(false, true)) return
         val app = context.applicationContext
-        dao = Room.databaseBuilder(app, UsageDb::class.java, "usage.db").build().days()
+        dao = Room.databaseBuilder(app, UsageDb::class.java, "usage.db").addMigrations(EPOCH_DAYS).build().days()
         prefs = app.getSharedPreferences("usage_store", Context.MODE_PRIVATE)
-        installDay = dayStart(app.packageManager.getPackageInfo(app.packageName, 0).firstInstallTime)
+        prefs.getLong(KEY_SYNCED_MS, 0).takeIf { it > 0 }?.let {
+            prefs.edit().putLong(KEY_SYNCED, nearestDay(it)).remove(KEY_SYNCED_MS).apply()
+        }
+        installedAt = app.packageManager.getPackageInfo(app.packageName, 0).firstInstallTime
         // ponytail: an in-process loop, not WorkManager; the VPN keeps the process alive and every start syncs too.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             while (true) {
-                runCatching { sync(app) }
+                sync(app)
                 delay(SYNC_EVERY_MS)
             }
         }
     }
 
-    /** Copies every finished day not stored yet. Returns where stored days end (exclusive), 0 if none. */
+    /**
+     * Copies every finished day not stored yet. Returns the midnight where stored days end; Android's own
+     * counters answer from there. A failed read or write stops it, and the next sync retries the same day.
+     */
     suspend fun sync(context: Context): Long {
         if (!started.get()) return 0
         return lock.withLock {
-            var day = maxOf(prefs.getLong(KEY_SYNCED, 0), installDay)
-            if (!SystemUsage.hasAccess(context)) return@withLock prefs.getLong(KEY_SYNCED, 0)
-            val today = dayStart(System.currentTimeMillis())
-            while (day < today) {
-                val next = nextDay(day)
-                val rows = SystemUsage.live(context, day, next).map { UsageDay(day, it.uid, it.wifiUp, it.wifiDown, it.mobileUp, it.mobileDown) }
-                if (rows.isNotEmpty()) dao.insert(rows)
-                prefs.edit().putLong(KEY_SYNCED, next).apply()
-                day = next
+            val today = epochDay(System.currentTimeMillis())
+            var day = maxOf(prefs.getLong(KEY_SYNCED, 0), epochDay(installDay))
+            if (SystemUsage.hasAccess(context)) {
+                runCatching {
+                    while (day < today) {
+                        // Keep retrying a day Android can't read, until it's old enough that Android may drop it.
+                        val strict = today - day < RETRY_DAYS
+                        val rows = SystemUsage.live(context, startOf(day), startOf(day + 1), strict)
+                            .map { UsageDay(day, it.uid, it.wifiUp, it.wifiDown, it.mobileUp, it.mobileDown) }
+                        if (rows.isNotEmpty()) dao.insert(rows)
+                        day++
+                        prefs.edit().putLong(KEY_SYNCED, day).apply()
+                    }
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                    Log.w("WardenUsage", "sync stopped at day $day", it)
+                }
             }
-            day
+            startOf(minOf(day, today)) // flying west can put the last stored day ahead of today
         }
     }
 
     internal suspend fun apps(from: Long, to: Long): List<AppUsage> =
-        dao.apps(from, to).map { AppUsage(it.uid, it.wifiUp, it.wifiDown, it.mobileUp, it.mobileDown) }
+        dao.apps(firstDay(from), firstDay(to)).map { AppUsage(it.uid, it.wifiUp, it.wifiDown, it.mobileUp, it.mobileDown) }
 
-    internal suspend fun total(from: Long, to: Long): Long = dao.total(from, to)
+    internal suspend fun total(from: Long, to: Long): Long = dao.total(firstDay(from), firstDay(to))
 
-    internal suspend fun daily(from: Long, to: Long): Map<Long, Long> = dao.daily(from, to).associate { it.day to it.bytes }
+    /** Local midnight → bytes. */
+    internal suspend fun daily(from: Long, to: Long): Map<Long, Long> =
+        dao.daily(firstDay(from), firstDay(to)).associate { startOf(it.day) to it.bytes }
 
-    fun dayStart(time: Long): Long = Calendar.getInstance().apply {
-        timeInMillis = time
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
+    private fun epochDay(time: Long): Long = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
 
-    fun nextDay(day: Long): Long = Calendar.getInstance().apply {
-        timeInMillis = day
-        add(Calendar.DAY_OF_MONTH, 1)
-    }.timeInMillis
+    internal fun startOf(day: Long): Long = LocalDate.ofEpochDay(day).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-    private const val KEY_SYNCED = "synced_until"
+    /** The first day whose midnight is at or after [time]. */
+    internal fun firstDay(time: Long): Long = epochDay(time).let { if (startOf(it) < time) it + 1 else it }
+
+    /** The day a midnight stood for, even if it was midnight in another time zone. */
+    internal fun nearestDay(midnight: Long): Long = epochDay(midnight + HALF_DAY_MS)
+
+    fun dayStart(time: Long): Long = startOf(epochDay(time))
+
+    fun nextDay(day: Long): Long = startOf(epochDay(day) + 1)
+
+    private const val KEY_SYNCED = "synced_until_day" // epoch day, exclusive
+    private const val KEY_SYNCED_MS = "synced_until" // the same as millis, from version 1
+    private const val RETRY_DAYS = 31
+    private const val HALF_DAY_MS = 12 * 3_600_000L
     private const val SYNC_EVERY_MS = 6 * 3_600_000L
 }
