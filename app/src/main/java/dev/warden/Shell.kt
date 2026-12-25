@@ -95,6 +95,7 @@ import dev.warden.design.glow
 import dev.warden.data.History
 import dev.warden.engine.Engine
 import dev.warden.rules.Blocklists
+import dev.warden.rules.Owners
 import dev.warden.engine.WardenVpnService
 import dev.warden.logs.LogScreen
 import dev.warden.map.MapScreen
@@ -148,6 +149,7 @@ internal fun Shell(themeMode: ThemeMode, onThemeMode: (ThemeMode) -> Unit, onRep
     val lists by Blocklists.states.collectAsState()
     val (power, onPower) = rememberPower(running)
     val apps = remember { AppInfo(context.packageManager, context) }
+    LaunchedEffect(apps) { Owners.changed.collect { apps.forget(it.uid) } }
     val reduceMotion = Warden.reduceMotion
 
     // Content fills the screen and scrolls under a floating liquid-glass tab bar.
@@ -380,13 +382,19 @@ internal class AppInfo(private val pm: PackageManager, context: Context) {
     private fun pkg(uid: Int) =
         if (uid >= Process.FIRST_APPLICATION_UID) runCatching { pm.getPackagesForUid(uid)?.firstOrNull() }.getOrNull() else null
 
-    fun label(uid: Int): String = labels.getOrPut(uid) {
+    fun label(uid: Int): String = if (uid < 0) Owners.packageOf(uid) ?: unknown else labels.getOrPut(uid) {
         when {
-            uid < 0 -> unknown
             uid < Process.FIRST_APPLICATION_UID -> system
             else -> pkg(uid)?.let { runCatching { pm.getApplicationLabel(pm.getApplicationInfo(it, 0)).toString() }.getOrDefault(it) }
                 ?: unknown
         }
+    }
+
+    /** The app was updated or removed: look its name and icon up again (main thread). */
+    fun forget(uid: Int) {
+        labels.remove(uid)
+        loading.remove(uid)
+        icons.remove(uid)
     }
 
     /**

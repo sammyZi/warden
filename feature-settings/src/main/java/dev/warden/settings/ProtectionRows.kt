@@ -66,7 +66,7 @@ internal fun LockdownRow() {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.lockdown), style = Warden.type.body)
             Text(
-                if (on) stringResource(R.string.lockdown_on, allowed.size) else stringResource(R.string.lockdown_off),
+                if (on) stringResource(R.string.lockdown_on, allowed.count { it >= 0 }) else stringResource(R.string.lockdown_off),
                 style = Warden.type.label,
                 color = if (on) c.blocked else c.muted,
             )

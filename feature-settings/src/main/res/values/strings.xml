@@ -17,6 +17,7 @@
     <string name="settings_blocked_cellular">On mobile data</string>
     <string name="settings_skipped_caption">Not filtered or logged</string>
     <string name="settings_everywhere">Every app</string>
+    <string name="settings_not_installed">Not installed</string>
     <string name="settings_tag_blocked">Blocked</string>
     <string name="settings_tag_allowed">Allowed</string>
     <string name="settings_tag_skipped">Skipped</string>

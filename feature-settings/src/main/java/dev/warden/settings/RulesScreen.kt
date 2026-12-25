@@ -39,6 +39,7 @@ import dev.warden.design.Spacing
 import dev.warden.design.Warden
 import dev.warden.rules.AppRule
 import dev.warden.rules.AppRules
+import dev.warden.rules.Owners
 import dev.warden.rules.Rules
 import dev.warden.rules.Verdict
 import dev.warden.design.R as DesignR
@@ -52,8 +53,9 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
     val excluded by AppRules.excluded.collectAsState()
     val domains by Rules.domains.collectAsState()
     // Exclusions are stored by package; show them by app like everything else.
-    val skipped = remember(excluded) {
-        excluded.mapNotNull { pkg -> runCatching { context.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()?.let { pkg to it } }
+    val change by Owners.changed.collectAsState(null)
+    val skipped = remember(excluded, change) {
+        excluded.map { pkg -> pkg to runCatching { context.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull() }
     }
     val domainRules = remember(domains) { domains.entries.sortedBy { it.key.substringAfter(':') } }
 
@@ -93,12 +95,15 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
                 RuleRow(
                     leading = { AppIcon(uid, appIcon) },
                     title = appLabel(uid),
-                    caption = stringResource(
-                        when {
-                            rule.blockWifi && rule.blockCellular -> R.string.settings_blocked_both
-                            rule.blockWifi -> R.string.settings_blocked_wifi
-                            else -> R.string.settings_blocked_cellular
-                        },
+                    caption = caption(
+                        stringResource(
+                            when {
+                                rule.blockWifi && rule.blockCellular -> R.string.settings_blocked_both
+                                rule.blockWifi -> R.string.settings_blocked_wifi
+                                else -> R.string.settings_blocked_cellular
+                            },
+                        ),
+                        installed = uid >= UNKNOWN,
                     ),
                     tag = stringResource(R.string.settings_tag_blocked),
                     tagColor = c.blocked,
@@ -109,9 +114,9 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
             item { Header(stringResource(R.string.settings_rules_skipped)) }
             items(skipped, key = { "skip" + it.first }) { (pkg, uid) ->
                 RuleRow(
-                    leading = { AppIcon(uid, appIcon) },
-                    title = appLabel(uid),
-                    caption = stringResource(R.string.settings_skipped_caption),
+                    leading = { AppIcon(uid ?: UNKNOWN, appIcon) },
+                    title = uid?.let(appLabel) ?: pkg,
+                    caption = caption(stringResource(R.string.settings_skipped_caption), installed = uid != null),
                     tag = stringResource(R.string.settings_tag_skipped),
                     tagColor = c.warning,
                 ) { AppRules.setExcluded(listOf(pkg), false) }
@@ -127,7 +132,11 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
                         if (uid != null) AppIcon(uid, appIcon) else IconBadge(DesignR.drawable.ph_globe_hemisphere_west, c.palette[4])
                     },
                     title = key.substringAfter(':'),
-                    caption = if (uid != null) appLabel(uid) else stringResource(R.string.settings_everywhere),
+                    caption = if (uid != null) {
+                        caption(appLabel(uid), installed = uid >= UNKNOWN)
+                    } else {
+                        stringResource(R.string.settings_everywhere)
+                    },
                     tag = stringResource(if (verdict == Verdict.Block) R.string.settings_tag_blocked else R.string.settings_tag_allowed),
                     tagColor = if (verdict == Verdict.Block) c.blocked else c.accentInk,
                 ) { Rules.remove(key) }
@@ -136,6 +145,13 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
         item { BarSpacer() }
     }
 }
+
+/** Rules of an app that was removed are kept in case it comes back; say so (its name is only known as a package). */
+@Composable
+private fun caption(text: String, installed: Boolean) =
+    if (installed) text else text + " · " + stringResource(R.string.settings_not_installed)
+
+private const val UNKNOWN = -1 // UIDs below this stand for apps that aren't installed (see Owners)
 
 @Composable
 private fun Header(text: String) {

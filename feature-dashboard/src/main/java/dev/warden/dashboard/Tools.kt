@@ -73,6 +73,7 @@ import dev.warden.rules.Blocklists
 import androidx.compose.foundation.layout.Spacer
 import dev.warden.rules.Routing
 import dev.warden.rules.Route
+import dev.warden.rules.appsOn
 import dev.warden.rules.summarizeTrackers
 import dev.warden.design.R as DesignR
 
@@ -149,7 +150,7 @@ private fun vpnBox(vpnCountry: suspend (ip: String) -> String?): Pair<String, St
     val all by Routing.vpnForAll.collectAsState()
     val server = servers.firstOrNull { it.id == selected }
         ?: return stringResource(R.string.tool_vpn_off) to stringResource(R.string.tool_vpn_add)
-    val apps = routes.values.count { it == Route.Vpn }
+    val apps = routes.appsOn(Route.Vpn).size
     // The server's flag before its name, from its IP (offline lookup).
     val iso by produceState<String?>(null, server.config.endpoint) { value = vpnCountry(server.config.endpoint) }
     val flag = iso?.let(::flagEmoji)
