@@ -56,6 +56,7 @@ import dev.warden.design.IconBadge
 import dev.warden.design.ButtonKind
 import dev.warden.design.WardenButton
 import dev.warden.data.History
+import dev.warden.data.UsageStore
 import androidx.compose.material3.AlertDialog
 import dev.warden.design.Motion
 import dev.warden.design.SectionLabel
@@ -208,7 +209,19 @@ private fun SettingsHome(
             HorizontalDivider(color = c.outline)
             LinkRow(DesignR.drawable.ph_device_mobile_light, stringResource(R.string.settings_replay_intro), onReplayIntro)
             HorizontalDivider(color = c.outline)
-            ClearHistoryRow()
+            DeleteRow(
+                R.string.settings_clear,
+                R.string.settings_clear_title,
+                R.string.settings_clear_body,
+                R.string.settings_clear_confirm,
+            ) { History.clear() }
+            HorizontalDivider(color = c.outline)
+            DeleteRow(
+                R.string.settings_usage,
+                R.string.settings_usage_title,
+                R.string.settings_usage_body,
+                R.string.settings_usage_confirm,
+            ) { UsageStore.clear() }
             CrashReportRow()
         }
 
@@ -357,9 +370,9 @@ private fun RefreshButton(listName: String, busy: Boolean, onClick: () -> Unit) 
     }
 }
 
-/** Deletes all saved connections after a confirmation. Rules and blocklists are kept. */
+/** Deletes something Warden saved, after a confirmation. */
 @Composable
-private fun ClearHistoryRow() {
+private fun DeleteRow(label: Int, title: Int, body: Int, confirmLabel: Int, onDelete: () -> Unit) {
     val c = Warden.colors
     var confirm by rememberSaveable { mutableStateOf(false) }
     Row(
@@ -368,16 +381,16 @@ private fun ClearHistoryRow() {
         horizontalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
         IconBadge(DesignR.drawable.ph_prohibit, c.blocked)
-        Text(stringResource(R.string.settings_clear), Modifier.weight(1f), style = Warden.type.body, color = c.blocked)
+        Text(stringResource(label), Modifier.weight(1f), style = Warden.type.body, color = c.blocked)
     }
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text(stringResource(R.string.settings_clear_title), style = Warden.type.title) },
-            text = { Text(stringResource(R.string.settings_clear_body), style = Warden.type.body) },
+            title = { Text(stringResource(title), style = Warden.type.title) },
+            text = { Text(stringResource(body), style = Warden.type.body) },
             confirmButton = {
-                WardenButton(stringResource(R.string.settings_clear_confirm), {
-                    History.clear()
+                WardenButton(stringResource(confirmLabel), {
+                    onDelete()
                     confirm = false
                 }, kind = ButtonKind.Destructive)
             },

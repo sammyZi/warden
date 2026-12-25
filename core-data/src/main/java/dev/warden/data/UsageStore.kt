@@ -56,6 +56,9 @@ interface UsageDao {
            WHERE day >= :from AND day < :to GROUP BY day""",
     )
     suspend fun daily(from: Long, to: Long): List<DayBytes>
+
+    @Query("DELETE FROM usage_days")
+    suspend fun clear()
 }
 
 data class DayBytes(val day: Long, val bytes: Long)
@@ -90,6 +93,11 @@ object UsageStore {
     /** Midnight of the day Warden was installed: the start of "All". */
     val installDay get() = dayStart(installedAt)
 
+    /** Midnight of the first day kept here: the install day, or the day [clear] was last used. Older days are Android's to answer. */
+    val keptSince get() = maxOf(installDay, startOf(prefs.getLong(KEY_CLEARED, 0)))
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     fun init(context: Context) {
         if (!started.compareAndSet(false, true)) return
         val app = context.applicationContext
@@ -100,10 +108,23 @@ object UsageStore {
         }
         installedAt = app.packageManager.getPackageInfo(app.packageName, 0).firstInstallTime
         // ponytail: an in-process loop, not WorkManager; the VPN keeps the process alive and every start syncs too.
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        scope.launch {
             while (true) {
                 sync(app)
                 delay(SYNC_EVERY_MS)
+            }
+        }
+    }
+
+    /** Deletes every saved day and starts again from today; days Android still remembers aren't copied back. */
+    fun clear() {
+        scope.launch {
+            lock.withLock {
+                runCatching {
+                    dao.clear()
+                    val today = epochDay(System.currentTimeMillis())
+                    prefs.edit().putLong(KEY_CLEARED, today).putLong(KEY_SYNCED, today).apply()
+                }.onFailure { Log.w("WardenUsage", "clear failed", it) }
             }
         }
     }
@@ -174,6 +195,7 @@ object UsageStore {
 
     private const val KEY_SYNCED = "synced_until_day" // epoch day, exclusive
     private const val KEY_SYNCED_MS = "synced_until" // the same as millis, from version 1
+    private const val KEY_CLEARED = "cleared_day" // epoch day
     private const val RETRY_DAYS = 31
     private const val HALF_DAY_MS = 12 * 3_600_000L
     private const val SYNC_EVERY_MS = 6 * 3_600_000L

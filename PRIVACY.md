@@ -14,8 +14,9 @@ Android backups:
   blocked. Kept for 30 days, then deleted. You can clear it any time in Settings → Clear history.
 - **Data usage** (0.3.1 and later, only if you allow Usage access): how much Wi-Fi and mobile data each app
   used per day, since you installed Warden. It says nothing about where the data went. Android forgets this
-  after a few months; Warden keeps it for as long as it's installed. Clear history doesn't delete it: clearing
-  Warden's storage in Android's settings or uninstalling Warden does, along with everything else listed here.
+  after a few months; Warden keeps it for as long as it's installed. After 0.3.1 you can delete it any time in
+  Settings → Delete data usage. In 0.3.1, clear Warden's storage in Android's settings, which also deletes
+  everything else listed here. Android's own counters aren't Warden's to delete.
 - **Your rules and settings:** blocked and skipped apps, domain rules, lockdown, routes (Direct, Tor, Your VPN)
   and DNS choice. After 0.3.1, Warden also notes the package names of the apps these belong to and keeps them if
   you uninstall the app, so its rules are back if you install it again. Once an app has no rules left, Warden

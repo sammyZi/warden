@@ -48,13 +48,13 @@ object SystemUsage {
      * Bytes per app between [start] and [end]. System UIDs (below 10000) are merged into one "Android
      * system" row; removed apps, tethering and Warden itself (its tunnel overhead) are left out.
      * Ranges reaching further back than Android reliably keeps are read from [UsageStore] by whole day, plus
-     * whatever Android still has from before Warden was installed (without it a year could be less than a month).
+     * whatever Android still has from before the first stored day (without it a year could be less than a month).
      */
     suspend fun apps(context: Context, start: Long, end: Long): List<AppUsage> {
         val split = storedUntil(context, start)
         if (split <= start) return live(context, start, end)
-        val installed = UsageStore.installDay
-        val before = if (start < installed) live(context, start, minOf(end, installed)) else emptyList()
+        val kept = UsageStore.keptSince
+        val before = if (start < kept) live(context, start, minOf(end, kept)) else emptyList()
         val since = if (end > split) live(context, split, end) else emptyList()
         val parts = before + UsageStore.apps(context, start, minOf(end, split)) + since
         return parts.groupBy { it.uid }.map { (uid, a) ->
@@ -116,7 +116,7 @@ object SystemUsage {
         val step = (end - start) / buckets + 1
         // Stored days have no hours, so slices shorter than a day always ask Android (zero if it forgot).
         val split = if (step >= DAY_MS) storedUntil(context, start) else 0
-        val installed = UsageStore.installDay
+        val kept = UsageStore.keptSince
         fun device(from: Long, to: Long) = NETWORKS.sumOf { type ->
             runCatching { nsm.querySummaryForDevice(type, null, from, to).let { it.txBytes + it.rxBytes } }.getOrDefault(0L)
         }
@@ -128,7 +128,7 @@ object SystemUsage {
                 from >= split -> device(from, to)
                 // Stored days count in the bucket their midnight falls in.
                 else -> UsageStore.total(from, minOf(to, split)) +
-                    (if (from < installed) device(from, minOf(to, installed)) else 0L) +
+                    (if (from < kept) device(from, minOf(to, kept)) else 0L) +
                     (if (to > split) device(split, to) else 0L)
             }
         }

@@ -12,6 +12,9 @@
     <string name="settings_rules_apps">Blocked apps</string>
     <string name="settings_rules_skipped">Skipped by Warden</string>
     <string name="settings_rules_domains">Domain rules</string>
+    <string name="settings_rules_routes">Tor and Your VPN</string>
+    <string name="settings_rules_lockdown">Allowed in lockdown</string>
+    <string name="settings_lockdown_caption">Online while lockdown is on</string>
     <string name="settings_blocked_both">On Wi-Fi and mobile data</string>
     <string name="settings_blocked_wifi">On Wi-Fi</string>
     <string name="settings_blocked_cellular">On mobile data</string>
@@ -21,6 +24,7 @@
     <string name="settings_tag_blocked">Blocked</string>
     <string name="settings_tag_allowed">Allowed</string>
     <string name="settings_tag_skipped">Skipped</string>
+    <string name="settings_tag_routed">Routed</string>
     <string name="settings_remove">Remove</string>
     <string name="settings_rules_empty_title">No rules yet</string>
     <string name="settings_rules_empty_body">Block an app or domain and it shows here.</string>
@@ -49,6 +53,10 @@
     <string name="settings_clear_title">Clear history?</string>
     <string name="settings_clear_body">Deletes saved connections. Rules stay.</string>
     <string name="settings_clear_confirm">Clear</string>
+    <string name="settings_usage">Delete data usage</string>
+    <string name="settings_usage_title">Delete data usage?</string>
+    <string name="settings_usage_body">Deletes every day Warden has saved. Recent use still shows, because Android keeps its own count for a while.</string>
+    <string name="settings_usage_confirm">Delete</string>
     <string name="settings_cancel">Cancel</string>
     <string name="settings_about">About</string>
     <string name="settings_promise">No account, no analytics, no ads. Nothing is decrypted or sent to us.</string>

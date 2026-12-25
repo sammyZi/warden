@@ -81,7 +81,7 @@ internal fun CalendarButton(active: Boolean, onClick: () -> Unit) {
 internal fun DayStepper(day: Long, onDay: (Long) -> Unit, onOpenCalendar: () -> Unit) {
     val c = Warden.colors
     val date = day.toDate()
-    val first = UsageStore.installDay.toDate()
+    val first = UsageStore.keptSince.toDate()
     val locale = Locale.getDefault()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         StepArrow(back = true, enabled = date > first, R.string.data_day_previous) { onDay(date.minusDays(1).toMillis()) }
@@ -99,7 +99,7 @@ internal fun DayStepper(day: Long, onDay: (Long) -> Unit, onOpenCalendar: () -> 
 }
 
 /**
- * A month of days from install day to today. Each day carries a small bar for the data it used (square
+ * A month of days, from the first one Warden has saved to today. Each day carries a small bar for the data it used (square
  * root scaled, so light days still show), so heavy days stand out before you tap them.
  */
 @Composable
@@ -108,7 +108,7 @@ internal fun DayCalendar(selected: Long?, onPick: (Long) -> Unit) {
     val context = LocalContext.current
     val locale = Locale.getDefault()
     val today = LocalDate.now()
-    val first = minOf(UsageStore.installDay.toDate(), today)
+    val first = minOf(UsageStore.keptSince.toDate(), today)
     var month by rememberSaveable { mutableStateOf(YearMonth.from(selected?.toDate() ?: today)) }
     val usage by produceState(emptyMap<Long, Long>(), month) {
         value = SystemUsage.daily(context, month.atDay(1).toMillis(), month.plusMonths(1).atDay(1).toMillis())
