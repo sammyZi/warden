@@ -61,6 +61,7 @@ import dev.warden.design.Tile
 import dev.warden.design.WardenSwitch
 import dev.warden.rules.AppRule
 import dev.warden.rules.AppRules
+import dev.warden.rules.Owners
 import dev.warden.rules.TrackerSummary
 import dev.warden.rules.summarizeTrackers
 import dev.warden.design.ChoiceChips
@@ -324,7 +325,10 @@ private fun AccessCard(uid: Int, name: String) {
         // Skipping routes the app around the VPN entirely: no filtering, and nothing logged.
         val context = LocalContext.current
         val pm = context.packageManager
-        val packages = remember(uid) { runCatching { pm.getPackagesForUid(uid)?.toList() }.getOrNull().orEmpty() }
+        val change by Owners.changed.collectAsState(null)
+        val packages = remember(uid, change) {
+            runCatching { pm.getPackagesForUid(uid)?.toList() }.getOrNull().orEmpty()
+        }
         val excluded by AppRules.excluded.collectAsState()
         val skipped = packages.isNotEmpty() && packages.any { it in excluded }
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {

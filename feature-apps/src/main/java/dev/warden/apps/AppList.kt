@@ -57,6 +57,7 @@ import dev.warden.design.staggerIn
 import dev.warden.design.tabular
 import dev.warden.rules.AppRule
 import dev.warden.rules.AppRules
+import dev.warden.rules.Owners
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dev.warden.design.R as DesignR
@@ -88,7 +89,8 @@ internal fun AppList(
 ) {
     val c = Warden.colors
     val context = LocalContext.current
-    val installed by produceState(emptyMap<Int, List<String>>()) {
+    val change by Owners.changed.collectAsState(null) // an app came or went while the list was open
+    val installed by produceState(emptyMap<Int, List<String>>(), change) {
         value = withContext(Dispatchers.IO) {
             // Names are looked up here, off the main thread, so the first scroll through All apps doesn't stutter.
             internetApps(context.packageManager).also { apps -> apps.keys.forEach { appLabel(it) } }

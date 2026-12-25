@@ -55,8 +55,10 @@ import dev.warden.design.Tile
 import dev.warden.design.Warden
 import dev.warden.design.WardenButton
 import dev.warden.design.WardenSwitch
+import dev.warden.rules.Owners
 import dev.warden.rules.Route
 import dev.warden.rules.Routing
+import dev.warden.rules.appsOn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dev.warden.design.R as DesignR
@@ -79,7 +81,8 @@ fun VpnScreen(
     // Loaded and sorted off the main thread as soon as this screen opens, so Choose apps opens at once:
     // each name is a system lookup, and doing them on the main thread made the page stall.
     val context = LocalContext.current
-    val apps by produceState(emptyList<Int>()) {
+    val change by Owners.changed.collectAsState(null) // an app came or went while this screen was open
+    val apps by produceState(emptyList<Int>(), change) {
         value = withContext(Dispatchers.IO) { internetApps(context.packageManager).sortedBy { appLabel(it).lowercase() } }
     }
     // Choose apps is a full page of its own; Back from it returns here.
@@ -107,7 +110,7 @@ fun VpnScreen(
         // Each route is one compact card however many apps use it: their icons and a count. The list
         // itself, with on/off switches, is on the Choose apps page.
         listOf(Route.Vpn, Route.Tor).forEach { route ->
-            val uids = routes.filterValues { it == route }.keys.sortedBy(appLabel)
+            val uids = routes.appsOn(route).sortedBy(appLabel)
             SectionLabel(
                 stringResource(if (route == Route.Vpn) R.string.vpn_apps_vpn else R.string.vpn_apps_tor),
                 Modifier.padding(top = Spacing.l),
@@ -167,7 +170,7 @@ private fun StatusCard(countryOf: suspend (ip: String) -> String?) {
             }
         }
         if (server != null) {
-            val count = routes.values.count { it == Route.Vpn }
+            val count = routes.appsOn(Route.Vpn).size
             Text(
                 when {
                     all -> stringResource(R.string.vpn_status_all)
