@@ -40,6 +40,8 @@ import dev.warden.design.Warden
 import dev.warden.rules.AppRule
 import dev.warden.rules.AppRules
 import dev.warden.rules.Owners
+import dev.warden.rules.Route
+import dev.warden.rules.Routing
 import dev.warden.rules.Rules
 import dev.warden.rules.Verdict
 import dev.warden.design.R as DesignR
@@ -52,6 +54,8 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
     val appRules by AppRules.rules.collectAsState()
     val excluded by AppRules.excluded.collectAsState()
     val domains by Rules.domains.collectAsState()
+    val routes by Routing.routes.collectAsState()
+    val allowed by AppRules.allowed.collectAsState()
     // Exclusions are stored by package; show them by app like everything else.
     val change by Owners.changed.collectAsState(null)
     val skipped = remember(excluded, change) {
@@ -79,7 +83,7 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
                 Text(stringResource(R.string.settings_rules_hint), style = Warden.type.body, color = c.muted)
             }
         }
-        if (appRules.isEmpty() && skipped.isEmpty() && domainRules.isEmpty()) {
+        if (listOf(appRules.keys, skipped, domainRules, routes.keys, allowed).all { it.isEmpty() }) {
             item {
                 EmptyState(
                     DesignR.drawable.ph_shield_check_light,
@@ -120,6 +124,33 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
                     tag = stringResource(R.string.settings_tag_skipped),
                     tagColor = c.warning,
                 ) { AppRules.setExcluded(listOf(pkg), false) }
+            }
+        }
+        if (routes.isNotEmpty()) {
+            item { Header(stringResource(R.string.settings_rules_routes)) }
+            items(routes.entries.toList(), key = { "route" + it.key }) { (uid, route) ->
+                RuleRow(
+                    leading = { AppIcon(uid, appIcon) },
+                    title = appLabel(uid),
+                    caption = caption(
+                        stringResource(if (route == Route.Tor) R.string.vpn_apps_tor else R.string.vpn_apps_vpn),
+                        installed = uid >= UNKNOWN,
+                    ),
+                    tag = stringResource(R.string.settings_tag_routed),
+                    tagColor = c.palette[4],
+                ) { Routing.set(uid, Route.Direct) }
+            }
+        }
+        if (allowed.isNotEmpty()) {
+            item { Header(stringResource(R.string.settings_rules_lockdown)) }
+            items(allowed.toList(), key = { "lock$it" }) { uid ->
+                RuleRow(
+                    leading = { AppIcon(uid, appIcon) },
+                    title = appLabel(uid),
+                    caption = caption(stringResource(R.string.settings_lockdown_caption), installed = uid >= UNKNOWN),
+                    tag = stringResource(R.string.settings_tag_allowed),
+                    tagColor = c.accentInk,
+                ) { AppRules.setAllowed(uid, false) }
             }
         }
         if (domainRules.isNotEmpty()) {
