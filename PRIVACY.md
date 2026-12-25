@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 19 November 2026 · Applies to Warden 0.2.1 and later
+Last updated: 25 December 2026 · Applies to Warden 0.2.1 and later
 
 Warden is a firewall that runs on your phone. It has no account, no analytics, no ads and no servers of its
 own. The developer never receives anything about you or your traffic.
@@ -12,8 +12,14 @@ Android backups:
 
 - **Connection history:** which app looked up or connected to which domain or IP, when, and whether it was
   blocked. Kept for 30 days, then deleted. You can clear it any time in Settings → Clear history.
-- **Your rules and settings:** blocked apps, domain rules, lockdown, routes (Direct, Tor, Your VPN) and DNS
-  choice.
+- **Data usage** (0.3.1 and later, only if you allow Usage access): how much Wi-Fi and mobile data each app
+  used per day, since you installed Warden. It says nothing about where the data went. Android forgets this
+  after a few months; Warden keeps it for as long as it's installed. Clear history doesn't delete it: clearing
+  Warden's storage in Android's settings or uninstalling Warden does, along with everything else listed here.
+- **Your rules and settings:** blocked and skipped apps, domain rules, lockdown, routes (Direct, Tor, Your VPN)
+  and DNS choice. After 0.3.1, Warden also notes the package names of the apps these belong to and keeps them if
+  you uninstall the app, so its rules are back if you install it again. Once an app has no rules left, Warden
+  forgets its name, at the latest the next time it starts.
 - **WireGuard servers you add**, including their private keys.
 - **A crash report**, only if Warden crashes. It stays on the phone until you choose to copy it.
 
@@ -40,7 +46,8 @@ Nothing else is sent anywhere. There is no telemetry and no automatic crash repo
   the developer.
 - **See all installed apps:** to name the app behind each connection.
 - **Notifications:** the status notification and update alerts.
-- **Usage access** (optional, you grant it in system settings): per-app data use on the Data screen.
+- **Usage access** (optional, you grant it in system settings): per-app data use on the Data screen, saved per
+  day as described above.
 - **Camera** (optional, asked only when you tap Scan): reads a WireGuard QR code. Frames are decoded on the
   phone and never saved or sent.
 
