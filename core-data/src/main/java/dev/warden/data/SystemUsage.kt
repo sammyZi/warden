@@ -19,6 +19,15 @@ data class AppUsage(val uid: Int, val wifiUp: Long, val wifiDown: Long, val mobi
 }
 
 /**
+ * When the app that has [uid] now was installed (the first of them, for a shared UID): anything older under
+ * that UID was another app's. Null if there's no such app, or the phone's clock was plainly wrong then.
+ */
+internal fun installedAt(context: Context, uid: Int): Long? = runCatching {
+    val pm = context.packageManager
+    pm.getPackagesForUid(uid)?.minOf { pm.getPackageInfo(it, 0).firstInstallTime }
+}.getOrNull()?.takeIf { uid >= Process.FIRST_APPLICATION_UID && it <= System.currentTimeMillis() }
+
+/**
  * Android's own per-app data counters (NetworkStatsManager), the same numbers as Settings > Data usage.
  * They're kept by the system whether or not Warden is running. Reading them needs Usage access,
  * which the user grants in system settings. Nothing leaves the phone.
@@ -47,7 +56,7 @@ object SystemUsage {
         val installed = UsageStore.installDay
         val before = if (start < installed) live(context, start, minOf(end, installed)) else emptyList()
         val since = if (end > split) live(context, split, end) else emptyList()
-        val parts = before + UsageStore.apps(start, minOf(end, split)) + since
+        val parts = before + UsageStore.apps(context, start, minOf(end, split)) + since
         return parts.groupBy { it.uid }.map { (uid, a) ->
             AppUsage(uid, a.sumOf { it.wifiUp }, a.sumOf { it.wifiDown }, a.sumOf { it.mobileUp }, a.sumOf { it.mobileDown })
         }

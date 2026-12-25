@@ -36,10 +36,16 @@ interface UsageDao {
     suspend fun insert(rows: List<UsageDay>)
 
     @Query(
-        """SELECT 0 AS day, uid, SUM(wifiUp) AS wifiUp, SUM(wifiDown) AS wifiDown, SUM(mobileUp) AS mobileUp,
+        """SELECT MIN(day) AS day, uid, SUM(wifiUp) AS wifiUp, SUM(wifiDown) AS wifiDown, SUM(mobileUp) AS mobileUp,
            SUM(mobileDown) AS mobileDown FROM usage_days WHERE day >= :from AND day < :to GROUP BY uid""",
     )
     suspend fun apps(from: Long, to: Long): List<UsageDay>
+
+    @Query(
+        """SELECT MIN(day) AS day, uid, SUM(wifiUp) AS wifiUp, SUM(wifiDown) AS wifiDown, SUM(mobileUp) AS mobileUp,
+           SUM(mobileDown) AS mobileDown FROM usage_days WHERE uid = :uid AND day >= :from AND day < :to GROUP BY uid""",
+    )
+    suspend fun app(uid: Int, from: Long, to: Long): UsageDay?
 
     @Query("SELECT COALESCE(SUM(wifiUp + wifiDown + mobileUp + mobileDown), 0) FROM usage_days WHERE day >= :from AND day < :to")
     suspend fun total(from: Long, to: Long): Long
@@ -130,8 +136,19 @@ object UsageStore {
         }
     }
 
-    internal suspend fun apps(from: Long, to: Long): List<AppUsage> =
-        dao.apps(firstDay(from), firstDay(to)).map { AppUsage(it.uid, it.wifiUp, it.wifiDown, it.mobileUp, it.mobileDown) }
+    /**
+     * Stored bytes per app. Android gives a removed app's UID to a new one, so days from before the current app
+     * was installed count as "unknown" (-1), not as its own. Only here, on reading: the stored days stay as they are.
+     */
+    internal suspend fun apps(context: Context, from: Long, to: Long): List<AppUsage> {
+        val start = firstDay(from)
+        val end = firstDay(to)
+        return dao.apps(start, end).flatMap { all ->
+            val installed = installedAt(context, all.uid)?.let(::epochDay)?.coerceAtMost(end)
+            if (installed == null || all.day >= installed) return@flatMap listOf(all)
+            listOfNotNull(dao.app(all.uid, start, installed)?.copy(uid = -1), dao.app(all.uid, installed, end))
+        }.map { AppUsage(it.uid, it.wifiUp, it.wifiDown, it.mobileUp, it.mobileDown) }
+    }
 
     internal suspend fun total(from: Long, to: Long): Long = dao.total(firstDay(from), firstDay(to))
 

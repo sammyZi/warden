@@ -130,6 +130,13 @@ interface ConnectionDao {
     @Query("DELETE FROM connections WHERE id IN (SELECT id FROM connections ORDER BY time DESC LIMIT -1 OFFSET :keep)")
     suspend fun keepNewest(keep: Int)
 
+    @Query("SELECT DISTINCT uid FROM connections WHERE uid >= 10000")
+    suspend fun appUids(): List<Int>
+
+    /** What [uid] did before [installed] was an app since removed: file it under "unknown" (-1). */
+    @Query("UPDATE connections SET uid = -1 WHERE uid = :uid AND time < :installed")
+    suspend fun disown(uid: Int, installed: Long)
+
     @Query("DELETE FROM connections")
     suspend fun clear()
 
