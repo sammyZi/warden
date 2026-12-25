@@ -57,6 +57,7 @@ object Rules {
         if (!started.compareAndSet(false, true)) return
         prefs = context.applicationContext.getSharedPreferences("domain_rules", Context.MODE_PRIVATE)
         _domains.value = prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to Verdict.valueOf(it) } }.toMap()
+        Owners.init(context) // last: it moves the settings read above to where their apps are now
     }
 
     /** Should a flow or query from [uid] to any of [names] be blocked? Safe from any thread. */
@@ -82,6 +83,7 @@ object Rules {
     }
 
     fun choose(uid: Int, domain: String, choice: DomainChoice) {
+        Owners.remember(uid)
         val app = "$uid:$domain"
         val global = "$GLOBAL$domain"
         // A per-app choice only touches this app's rule (it outranks any global one anyway), so it never
@@ -121,6 +123,23 @@ object Rules {
         prefs.edit().remove(key).apply()
         _domains.update { it - key }
         reset(if (key.startsWith(GLOBAL)) "" else key.substringBefore(':'))
+    }
+
+    /** Every UID with a rule of its own. */
+    internal fun uids(): Set<Int> = _domains.value.keys.mapNotNull { it.substringBefore(':').toIntOrNull() }.toSet()
+
+    /** The apps behind these UIDs changed (old to new). */
+    internal fun move(moves: Map<Int, Int>) {
+        val before = _domains.value
+        val after = before.rekeyed { key ->
+            val to = key.substringBefore(':').toIntOrNull()?.let(moves::get)
+            if (to == null) key else "$to:${key.substringAfter(':')}"
+        }
+        prefs.edit().apply {
+            (before.keys - after.keys).forEach(::remove)
+            after.forEach { (k, v) -> if (before[k] != v) putString(k, v.name) }
+        }.apply()
+        _domains.value = after
     }
 
     internal fun lookup(rules: Map<String, Verdict>, prefix: String, name: String): Verdict? {

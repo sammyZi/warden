@@ -13,7 +13,7 @@ data class AppRule(val blockWifi: Boolean = false, val blockCellular: Boolean = 
 
 /**
  * Per-app Wi-Fi / mobile data blocking, read by the VPN on every new flow and DNS query.
- * ponytail: SharedPreferences keyed by UID (reinstalling an app resets it); Room arrives with logging.
+ * ponytail: SharedPreferences keyed by UID ([Owners] keeps that right across reinstalls); Room arrives with logging.
  */
 object AppRules {
     private val _rules = MutableStateFlow<Map<Int, AppRule>>(emptyMap())
@@ -58,10 +58,29 @@ object AppRules {
     }
 
     fun set(uid: Int, rule: AppRule) {
-        val bits = (if (rule.blockWifi) WIFI else 0) or (if (rule.blockCellular) CELLULAR else 0)
+        Owners.remember(uid)
+        val bits = bits(rule)
         prefs.edit().apply { if (bits == 0) remove(uid.toString()) else putInt(uid.toString(), bits) }.apply()
         _rules.update { if (bits == 0) it - uid else it + (uid to rule) }
         Rules.reset(uid.toString())
+    }
+
+    private fun bits(rule: AppRule) = (if (rule.blockWifi) WIFI else 0) or (if (rule.blockCellular) CELLULAR else 0)
+
+    /** Every UID with a setting here. */
+    internal fun uids(): Set<Int> = _rules.value.keys + _allowed.value
+
+    /** The apps behind these UIDs changed (old to new). */
+    internal fun move(moves: Map<Int, Int>) {
+        val rules = _rules.value.rekeyed { moves[it] ?: it }
+        val allowed = _allowed.value.map { moves[it] ?: it }.toSet()
+        prefs.edit().apply {
+            moves.keys.forEach { remove(it.toString()) }
+            moves.values.forEach { uid -> rules[uid]?.let { putInt(uid.toString(), bits(it)) } }
+            putStringSet(ALLOWED, allowed.map { it.toString() }.toSet())
+        }.apply()
+        _rules.value = rules
+        _allowed.value = allowed
     }
 
     /** Android applies exclusions when the VPN starts, so a change restarts the tunnel. */
@@ -79,6 +98,7 @@ object AppRules {
     }
 
     fun setAllowed(uid: Int, allowed: Boolean) {
+        Owners.remember(uid)
         val next = if (allowed) _allowed.value + uid else _allowed.value - uid
         prefs.edit().putStringSet(ALLOWED, next.map { it.toString() }.toSet()).apply()
         _allowed.value = next
@@ -94,7 +114,7 @@ object AppRules {
 
     private const val LOCKDOWN = "lockdown"
     private const val ALLOWED = "lockdown_allowed"
-    private const val PER_USER_RANGE = 100_000
+    internal const val PER_USER_RANGE = 100_000
     private const val FIRST_APP_UID = 10_000
     private const val EXCLUDED = "excluded"
     private const val WIFI = 1
