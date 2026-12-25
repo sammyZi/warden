@@ -123,6 +123,7 @@ class WardenVpnService : VpnService(), Bridge {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            setWanted(false)
             shutdown()
             return START_NOT_STICKY
         }
@@ -138,6 +139,7 @@ class WardenVpnService : VpnService(), Bridge {
                 shutdown()
                 return START_NOT_STICKY
             }
+            setWanted(true)
         }
         return START_STICKY
     }
@@ -364,7 +366,13 @@ class WardenVpnService : VpnService(), Bridge {
         stopSelf()
     }
 
-    override fun onRevoke() = shutdown() // another VPN took over, or the user revoked consent
+    override fun onRevoke() { // another VPN took over, or the user revoked consent
+        setWanted(false)
+        shutdown()
+    }
+
+    /** Only the user's choice, not whether the tunnel is up: a failure or an update leaves it alone. */
+    private fun setWanted(on: Boolean) = prefs(this).edit().putBoolean(WANTED, on).apply()
 
     override fun onDestroy() {
         if (tunnel != null) shutdown()
@@ -547,6 +555,13 @@ class WardenVpnService : VpnService(), Bridge {
         // Per process, not per service: History keys rows by these, and a restarted service that counted
         // from 1 again had its events dropped as duplicates.
         private val ids = AtomicLong()
+
+        /** Did the user leave protection on? Still true after an update killed the VPN (see [UpdateReceiver]). */
+        internal fun wanted(context: Context): Boolean = prefs(context).getBoolean(WANTED, false)
+
+        private fun prefs(context: Context) = context.getSharedPreferences("engine", Context.MODE_PRIVATE)
+
+        private const val WANTED = "protection_on"
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, WardenVpnService::class.java))

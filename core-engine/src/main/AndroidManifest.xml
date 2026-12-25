@@ -29,6 +29,15 @@
                 android:value="true" />
         </service>
 
+        <!-- Turns protection back on after an update of Warden, if it was on. -->
+        <receiver
+            android:name="dev.warden.engine.UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Tor (tor-android) in its own process: sharing one with firestack's Go runtime stalled the tunnel. -->
         <service
             android:name="org.torproject.jni.TorService"
