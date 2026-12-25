@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -139,11 +140,12 @@ object UsageStore {
     /**
      * Stored bytes per app. Android gives a removed app's UID to a new one, so days from before the current app
      * was installed count as "unknown" (-1), not as its own. Only here, on reading: the stored days stay as they are.
+     * Off the main thread: it asks Android about every app, and the Data screen calls it each minute.
      */
-    internal suspend fun apps(context: Context, from: Long, to: Long): List<AppUsage> {
+    internal suspend fun apps(context: Context, from: Long, to: Long): List<AppUsage> = withContext(Dispatchers.IO) {
         val start = firstDay(from)
         val end = firstDay(to)
-        return dao.apps(start, end).flatMap { all ->
+        dao.apps(start, end).flatMap { all ->
             val installed = installedAt(context, all.uid)?.let(::epochDay)?.coerceAtMost(end)
             if (installed == null || all.day >= installed) return@flatMap listOf(all)
             listOfNotNull(dao.app(all.uid, start, installed)?.copy(uid = -1), dao.app(all.uid, installed, end))
