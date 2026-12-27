@@ -15,6 +15,17 @@
   <a href="#privacy-promise">Privacy promise</a>
 </p>
 
+<table align="center"><tr><td align="center">
+  <b>▶️ Help Warden get on Google Play</b><br>
+  Google wants 12 people to test it for 14 days in a row. Use the same Google account for all three steps.<br><br>
+  <b>1.</b> <a href="https://groups.google.com/g/app-testing57">Join the test group</a>
+  &nbsp;→&nbsp;
+  <b>2.</b> <a href="https://play.google.com/apps/testing/dev.warden">Become a tester</a>
+  &nbsp;→&nbsp;
+  <b>3.</b> <a href="https://play.google.com/store/apps/details?id=dev.warden">Install from Google Play</a><br><br>
+  <sub>Steps 2 and 3 work once Google approves the test. Warden's developer can see the email address you join with.</sub>
+</td></tr></table>
+
 <p align="center">
   <a href="https://github.com/sammyZi/warden/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/sammyZi/warden?include_prereleases&label=release&color=e05d44"></a>
   <img alt="platform Android" src="https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white">
