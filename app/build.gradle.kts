@@ -15,11 +15,12 @@ android {
         applicationId = "dev.warden"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.compileSdk.get().toInt()
-        // Google Play's version (see PLAY_BUILD) is always one higher, so Play can install it over the GitHub one.
+        // Google Play's version (see PLAY_BUILD) stays ahead of the GitHub one, so people who have that see Play's
+        // Update button. Same signing key, so their data stays.
         val play = providers.gradleProperty("play").isPresent ||
             gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
-        versionCode = if (play) 8 else 7
-        versionName = "0.3.2"
+        versionCode = if (play) 9 else 7
+        versionName = if (play) "0.3.3" else "0.3.2"
     }
 
     // One APK per CPU type keeps downloads small (the engine's native library is ~20 MB per type),
