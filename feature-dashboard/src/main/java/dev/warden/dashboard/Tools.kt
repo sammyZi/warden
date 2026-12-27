@@ -71,6 +71,7 @@ import androidx.compose.runtime.produceState
 import java.text.NumberFormat
 import dev.warden.rules.Blocklists
 import androidx.compose.foundation.layout.Spacer
+import dev.warden.rules.Owners
 import dev.warden.rules.Routing
 import dev.warden.rules.Route
 import dev.warden.rules.appsOn
@@ -150,7 +151,8 @@ private fun vpnBox(vpnCountry: suspend (ip: String) -> String?): Pair<String, St
     val all by Routing.vpnForAll.collectAsState()
     val server = servers.firstOrNull { it.id == selected }
         ?: return stringResource(R.string.tool_vpn_off) to stringResource(R.string.tool_vpn_add)
-    val apps = routes.appsOn(Route.Vpn).size
+    val installed by Owners.installed.collectAsState()
+    val apps = routes.appsOn(Route.Vpn, installed).size
     // The server's flag before its name, from its IP (offline lookup).
     val iso by produceState<String?>(null, server.config.endpoint) { value = vpnCountry(server.config.endpoint) }
     val flag = iso?.let(::flagEmoji)

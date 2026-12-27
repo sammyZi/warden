@@ -130,12 +130,19 @@ interface ConnectionDao {
     @Query("DELETE FROM connections WHERE id IN (SELECT id FROM connections ORDER BY time DESC LIMIT -1 OFFSET :keep)")
     suspend fun keepNewest(keep: Int)
 
-    @Query("SELECT DISTINCT uid FROM connections WHERE uid >= 10000")
-    suspend fun appUids(): List<Int>
+    @Query("SELECT DISTINCT uid FROM connections")
+    suspend fun uids(): List<Int>
 
-    /** What [uid] did before [installed] was an app since removed: file it under "unknown" (-1). */
-    @Query("UPDATE connections SET uid = -1 WHERE uid = :uid AND time < :installed")
-    suspend fun disown(uid: Int, installed: Long)
+    @Query("UPDATE connections SET uid = :to WHERE uid = :from AND time < :before")
+    suspend fun move(from: Int, to: Int, before: Long)
+
+    /** Rows follow their apps to new UIDs, up to the time in [before] if another app has the old one since. */
+    @Transaction
+    suspend fun move(moves: Map<Int, Int>, before: Map<Int, Long>) {
+        // Through a UID nothing has, as one app's new UID can be another's old one.
+        moves.keys.forEachIndexed { i, from -> move(from, Int.MIN_VALUE + i, before[from] ?: Long.MAX_VALUE) }
+        moves.values.forEachIndexed { i, to -> move(Int.MIN_VALUE + i, to, Long.MAX_VALUE) }
+    }
 
     @Query("DELETE FROM connections")
     suspend fun clear()

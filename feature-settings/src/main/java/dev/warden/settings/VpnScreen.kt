@@ -77,6 +77,7 @@ fun VpnScreen(
 ) {
     val c = Warden.colors
     val routes by Routing.routes.collectAsState()
+    val installed by Owners.installed.collectAsState()
     var picking by rememberSaveable { mutableStateOf<Route?>(null) } // which route Choose apps is for
     // Loaded and sorted off the main thread as soon as this screen opens, so Choose apps opens at once:
     // each name is a system lookup, and doing them on the main thread made the page stall.
@@ -110,7 +111,7 @@ fun VpnScreen(
         // Each route is one compact card however many apps use it: their icons and a count. The list
         // itself, with on/off switches, is on the Choose apps page.
         listOf(Route.Vpn, Route.Tor).forEach { route ->
-            val uids = routes.appsOn(route).sortedBy(appLabel)
+            val uids = routes.appsOn(route, installed).sortedBy(appLabel)
             SectionLabel(
                 stringResource(if (route == Route.Vpn) R.string.vpn_apps_vpn else R.string.vpn_apps_tor),
                 Modifier.padding(top = Spacing.l),
@@ -138,6 +139,7 @@ private fun StatusCard(countryOf: suspend (ip: String) -> String?) {
     val servers by Routing.servers.collectAsState()
     val selected by Routing.selected.collectAsState()
     val routes by Routing.routes.collectAsState()
+    val installed by Owners.installed.collectAsState()
     val all by Routing.vpnForAll.collectAsState()
     val server = servers.firstOrNull { it.id == selected }
     val iso by produceState<String?>(null, server?.config?.endpoint) { value = server?.config?.endpoint?.let { countryOf(it) } }
@@ -170,7 +172,7 @@ private fun StatusCard(countryOf: suspend (ip: String) -> String?) {
             }
         }
         if (server != null) {
-            val count = routes.appsOn(Route.Vpn).size
+            val count = routes.appsOn(Route.Vpn, installed).size
             Text(
                 when {
                     all -> stringResource(R.string.vpn_status_all)

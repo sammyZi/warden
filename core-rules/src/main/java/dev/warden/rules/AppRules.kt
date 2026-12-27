@@ -58,7 +58,6 @@ object AppRules {
     }
 
     fun set(uid: Int, rule: AppRule) {
-        Owners.remember(uid)
         val bits = bits(rule)
         prefs.edit().apply { if (bits == 0) remove(uid.toString()) else putInt(uid.toString(), bits) }.apply()
         _rules.update { if (bits == 0) it - uid else it + (uid to rule) }
@@ -98,7 +97,6 @@ object AppRules {
     }
 
     fun setAllowed(uid: Int, allowed: Boolean) {
-        Owners.remember(uid)
         val next = if (allowed) _allowed.value + uid else _allowed.value - uid
         prefs.edit().putStringSet(ALLOWED, next.map { it.toString() }.toSet()).apply()
         _allowed.value = next

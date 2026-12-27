@@ -48,6 +48,7 @@ import dev.warden.design.Warden
 import dev.warden.design.WardenButton
 import dev.warden.design.WardenSwitch
 import dev.warden.rules.AppRules
+import dev.warden.rules.Owners
 import dev.warden.rules.Routing
 import dev.warden.design.R as DesignR
 
@@ -57,6 +58,8 @@ internal fun LockdownRow() {
     val c = Warden.colors
     val on by AppRules.lockdown.collectAsState()
     val allowed by AppRules.allowed.collectAsState()
+    val installed by Owners.installed.collectAsState()
+    val count = allowed.count { !Owners.gone(it, installed) }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -66,7 +69,7 @@ internal fun LockdownRow() {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.lockdown), style = Warden.type.body)
             Text(
-                if (on) stringResource(R.string.lockdown_on, allowed.count { it >= 0 }) else stringResource(R.string.lockdown_off),
+                if (on) stringResource(R.string.lockdown_on, count) else stringResource(R.string.lockdown_off),
                 style = Warden.type.label,
                 color = if (on) c.blocked else c.muted,
             )

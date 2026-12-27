@@ -32,6 +32,7 @@ import com.celzero.firestack.intra.Tunnel
 import com.celzero.firestack.settings.Settings
 import dev.warden.rules.AppRules
 import dev.warden.rules.Dns
+import dev.warden.rules.Owners
 import dev.warden.rules.Route
 import dev.warden.rules.Routing
 import dev.warden.rules.Rules
@@ -265,7 +266,10 @@ class WardenVpnService : VpnService(), Bridge {
      */
     private fun watchDetours() = CoroutineScope(Dispatchers.Default).launch {
         var before: Triple<Map<Int, Route>, WireGuard?, Boolean>? = null
-        combine(Routing.routes, Routing.wireGuard, Routing.vpnForAll) { r, w, all -> Triple(r, w, all) }.collect { now ->
+        // Installed apps too: Tor stops when the last app using it is removed, and is back when the app is.
+        combine(Routing.routes, Routing.wireGuard, Routing.vpnForAll, Owners.installed) { r, w, all, _ ->
+            Triple(r, w, all)
+        }.collect { now ->
             useDetours()
             val (routes, wg, all) = now
             val old = before

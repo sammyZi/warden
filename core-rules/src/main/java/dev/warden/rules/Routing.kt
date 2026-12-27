@@ -10,8 +10,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Where an app's allowed traffic goes. */
 enum class Route { Direct, Tor, Vpn }
 
-/** The apps on [route], without parked settings of apps that aren't installed (see [Owners]). */
-fun Map<Int, Route>.appsOn(route: Route): Set<Int> = filter { (uid, r) -> r == route && uid >= UNKNOWN_UID }.keys
+/** The apps on [route] that are installed; a removed app's choice is kept in case it's back (see [Owners]). */
+fun Map<Int, Route>.appsOn(route: Route, installed: Set<Int>? = Owners.installed.value): Set<Int> =
+    filter { (uid, r) -> r == route && !Owners.gone(uid, installed) }.keys
 
 /** One imported WireGuard config, e.g. a provider's server in one country. */
 class VpnServer(val id: String, val name: String, val config: WireGuard)
@@ -88,7 +89,6 @@ object Routing {
     fun set(uid: Int, route: Route) {
         // Against the app's own choice, not route(uid): that one is Vpn for everyone while "all apps" is on.
         if (route == (_routes.value[uid] ?: Route.Direct)) return
-        Owners.remember(uid)
         prefs.edit().apply { if (route == Route.Direct) remove(APP + uid) else putString(APP + uid, route.name) }.apply()
         _routes.value = if (route == Route.Direct) _routes.value - uid else _routes.value + (uid to route)
         // The VPN watches [routes] and [wireGuard] and sets Tor/WireGuard up or down on the running tunnel.

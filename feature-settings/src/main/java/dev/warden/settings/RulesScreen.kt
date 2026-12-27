@@ -57,8 +57,8 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
     val routes by Routing.routes.collectAsState()
     val allowed by AppRules.allowed.collectAsState()
     // Exclusions are stored by package; show them by app like everything else.
-    val change by Owners.changed.collectAsState(null)
-    val skipped = remember(excluded, change) {
+    val installed by Owners.installed.collectAsState()
+    val skipped = remember(excluded, installed) {
         excluded.map { pkg -> pkg to runCatching { context.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull() }
     }
     val domainRules = remember(domains) { domains.entries.sortedBy { it.key.substringAfter(':') } }
@@ -107,7 +107,7 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
                                 else -> R.string.settings_blocked_cellular
                             },
                         ),
-                        installed = uid >= UNKNOWN,
+                        installed = !Owners.gone(uid, installed),
                     ),
                     tag = stringResource(R.string.settings_tag_blocked),
                     tagColor = c.blocked,
@@ -119,7 +119,7 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
             items(skipped, key = { "skip" + it.first }) { (pkg, uid) ->
                 RuleRow(
                     leading = { AppIcon(uid ?: UNKNOWN, appIcon) },
-                    title = uid?.let(appLabel) ?: pkg,
+                    title = uid?.let(appLabel) ?: Owners.nameOf(pkg) ?: pkg,
                     caption = caption(stringResource(R.string.settings_skipped_caption), installed = uid != null),
                     tag = stringResource(R.string.settings_tag_skipped),
                     tagColor = c.warning,
@@ -134,7 +134,7 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
                     title = appLabel(uid),
                     caption = caption(
                         stringResource(if (route == Route.Tor) R.string.vpn_apps_tor else R.string.vpn_apps_vpn),
-                        installed = uid >= UNKNOWN,
+                        installed = !Owners.gone(uid, installed),
                     ),
                     tag = stringResource(R.string.settings_tag_routed),
                     tagColor = c.palette[4],
@@ -147,7 +147,7 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
                 RuleRow(
                     leading = { AppIcon(uid, appIcon) },
                     title = appLabel(uid),
-                    caption = caption(stringResource(R.string.settings_lockdown_caption), installed = uid >= UNKNOWN),
+                    caption = caption(stringResource(R.string.settings_lockdown_caption), installed = !Owners.gone(uid, installed)),
                     tag = stringResource(R.string.settings_tag_allowed),
                     tagColor = c.accentInk,
                 ) { AppRules.setAllowed(uid, false) }
@@ -164,7 +164,7 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
                     },
                     title = key.substringAfter(':'),
                     caption = if (uid != null) {
-                        caption(appLabel(uid), installed = uid >= UNKNOWN)
+                        caption(appLabel(uid), installed = !Owners.gone(uid, installed))
                     } else {
                         stringResource(R.string.settings_everywhere)
                     },
@@ -177,12 +177,12 @@ internal fun RulesScreen(appLabel: (Int) -> String, appIcon: (Int) -> ImageBitma
     }
 }
 
-/** Rules of an app that was removed are kept in case it comes back; say so (its name is only known as a package). */
+/** Rules of an app that was removed are kept in case it comes back; say so. */
 @Composable
 private fun caption(text: String, installed: Boolean) =
     if (installed) text else text + " · " + stringResource(R.string.settings_not_installed)
 
-private const val UNKNOWN = -1 // UIDs below this stand for apps that aren't installed (see Owners)
+private const val UNKNOWN = -1 // no app: the generic icon
 
 @Composable
 private fun Header(text: String) {

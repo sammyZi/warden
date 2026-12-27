@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 25 December 2026 · Applies to Warden 0.2.1 and later
+Last updated: 27 December 2026 · Applies to Warden 0.2.1 and later
 
 Warden is a firewall that runs on your phone. It has no account, no analytics, no ads and no servers of its
 own. The developer never receives anything about you or your traffic.
@@ -18,9 +18,10 @@ Android backups:
   Settings → Delete data usage. In 0.3.1, clear Warden's storage in Android's settings, which also deletes
   everything else listed here. Android's own counters aren't Warden's to delete.
 - **Your rules and settings:** blocked and skipped apps, domain rules, lockdown, routes (Direct, Tor, Your VPN)
-  and DNS choice. After 0.3.1, Warden also notes the package names of the apps these belong to and keeps them if
-  you uninstall the app, so its rules are back if you install it again. Once an app has no rules left, Warden
-  forgets its name, at the latest the next time it starts.
+  and DNS choice.
+- **Names of your installed apps** (after 0.3.1): so an app you uninstall still shows under its own name, and
+  gets its rules, history and data usage back if you install it again. Once an app is gone and none of those are
+  left, Warden forgets its name.
 - **WireGuard servers you add**, including their private keys.
 - **A crash report**, only if Warden crashes. It stays on the phone until you choose to copy it.
 

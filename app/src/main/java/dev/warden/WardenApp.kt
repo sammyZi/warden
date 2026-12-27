@@ -17,8 +17,8 @@ class WardenApp : Application() {
         if (processName().endsWith(":tor")) return
         CrashLog.install(this)
         Rules.init(this)
+        UsageStore.init(this) // before History, which moves both to new UIDs
         History.init(this)
-        UsageStore.init(this)
         UpdateCheck.ensureScheduled(this)
     }
 

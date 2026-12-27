@@ -83,7 +83,6 @@ object Rules {
     }
 
     fun choose(uid: Int, domain: String, choice: DomainChoice) {
-        Owners.remember(uid)
         val app = "$uid:$domain"
         val global = "$GLOBAL$domain"
         // A per-app choice only touches this app's rule (it outranks any global one anyway), so it never

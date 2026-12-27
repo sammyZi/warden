@@ -149,7 +149,12 @@ internal fun Shell(themeMode: ThemeMode, onThemeMode: (ThemeMode) -> Unit, onRep
     val lists by Blocklists.states.collectAsState()
     val (power, onPower) = rememberPower(running)
     val apps = remember { AppInfo(context.packageManager, context) }
-    LaunchedEffect(apps) { Owners.changed.collect { apps.forget(it.uid) } }
+    LaunchedEffect(apps) {
+        Owners.changed.collect {
+            apps.forget(it.uid)
+            openApp = openApp?.let(Owners::current) // its page stays its page when it's installed again
+        }
+    }
     val reduceMotion = Warden.reduceMotion
 
     // Content fills the screen and scrolls under a floating liquid-glass tab bar.
@@ -382,11 +387,12 @@ internal class AppInfo(private val pm: PackageManager, context: Context) {
     private fun pkg(uid: Int) =
         if (uid >= Process.FIRST_APPLICATION_UID) runCatching { pm.getPackagesForUid(uid)?.firstOrNull() }.getOrNull() else null
 
-    fun label(uid: Int): String = if (uid < 0) Owners.packageOf(uid) ?: unknown else labels.getOrPut(uid) {
+    fun label(uid: Int): String = labels.getOrPut(uid) {
         when {
+            uid < 0 -> Owners.nameOf(uid) ?: unknown
             uid < Process.FIRST_APPLICATION_UID -> system
             else -> pkg(uid)?.let { runCatching { pm.getApplicationLabel(pm.getApplicationInfo(it, 0)).toString() }.getOrDefault(it) }
-                ?: unknown
+                ?: Owners.nameOf(uid) ?: unknown // removed: the name it had
         }
     }
 

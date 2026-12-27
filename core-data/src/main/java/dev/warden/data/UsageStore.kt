@@ -11,6 +11,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CancellationException
@@ -21,7 +22,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -37,16 +37,36 @@ interface UsageDao {
     suspend fun insert(rows: List<UsageDay>)
 
     @Query(
-        """SELECT MIN(day) AS day, uid, SUM(wifiUp) AS wifiUp, SUM(wifiDown) AS wifiDown, SUM(mobileUp) AS mobileUp,
+        """SELECT 0 AS day, uid, SUM(wifiUp) AS wifiUp, SUM(wifiDown) AS wifiDown, SUM(mobileUp) AS mobileUp,
            SUM(mobileDown) AS mobileDown FROM usage_days WHERE day >= :from AND day < :to GROUP BY uid""",
     )
     suspend fun apps(from: Long, to: Long): List<UsageDay>
 
+    @Query("SELECT DISTINCT uid FROM usage_days")
+    suspend fun uids(): List<Int>
+
+    @Query("UPDATE usage_days SET uid = :to WHERE uid = :from AND day < :before")
+    suspend fun setUid(from: Int, to: Int, before: Long)
+
     @Query(
-        """SELECT MIN(day) AS day, uid, SUM(wifiUp) AS wifiUp, SUM(wifiDown) AS wifiDown, SUM(mobileUp) AS mobileUp,
-           SUM(mobileDown) AS mobileDown FROM usage_days WHERE uid = :uid AND day >= :from AND day < :to GROUP BY uid""",
+        """INSERT OR REPLACE INTO usage_days (day, uid, wifiUp, wifiDown, mobileUp, mobileDown)
+           SELECT day, :to, SUM(wifiUp), SUM(wifiDown), SUM(mobileUp), SUM(mobileDown) FROM usage_days
+           WHERE uid IN (:from, :to) GROUP BY day""",
     )
-    suspend fun app(uid: Int, from: Long, to: Long): UsageDay?
+    suspend fun addTo(from: Int, to: Int)
+
+    @Query("DELETE FROM usage_days WHERE uid = :uid")
+    suspend fun delete(uid: Int)
+
+    /** Like [ConnectionDao.move], but a day both UIDs have is added up: nothing is ever lost here. */
+    @Transaction
+    suspend fun move(moves: Map<Int, Int>, before: Map<Int, Long>) {
+        moves.keys.forEachIndexed { i, from -> setUid(from, Int.MIN_VALUE + i, before[from] ?: Long.MAX_VALUE) }
+        moves.values.forEachIndexed { i, to ->
+            addTo(Int.MIN_VALUE + i, to)
+            delete(Int.MIN_VALUE + i)
+        }
+    }
 
     @Query("SELECT COALESCE(SUM(wifiUp + wifiDown + mobileUp + mobileDown), 0) FROM usage_days WHERE day >= :from AND day < :to")
     suspend fun total(from: Long, to: Long): Long
@@ -158,20 +178,14 @@ object UsageStore {
         }
     }
 
-    /**
-     * Stored bytes per app. Android gives a removed app's UID to a new one, so days from before the current app
-     * was installed count as "unknown" (-1), not as its own. Only here, on reading: the stored days stay as they are.
-     * Off the main thread: it asks Android about every app, and the Data screen calls it each minute.
-     */
-    internal suspend fun apps(context: Context, from: Long, to: Long): List<AppUsage> = withContext(Dispatchers.IO) {
-        val start = firstDay(from)
-        val end = firstDay(to)
-        dao.apps(start, end).flatMap { all ->
-            val installed = installedAt(context, all.uid)?.let(::epochDay)?.coerceAtMost(end)
-            if (installed == null || all.day >= installed) return@flatMap listOf(all)
-            listOfNotNull(dao.app(all.uid, start, installed)?.copy(uid = -1), dao.app(all.uid, installed, end))
-        }.map { AppUsage(it.uid, it.wifiUp, it.wifiDown, it.mobileUp, it.mobileDown) }
-    }
+    internal suspend fun apps(from: Long, to: Long): List<AppUsage> =
+        dao.apps(firstDay(from), firstDay(to)).map { AppUsage(it.uid, it.wifiUp, it.wifiDown, it.mobileUp, it.mobileDown) }
+
+    internal suspend fun uids(): List<Int> = dao.uids()
+
+    /** Days follow their apps to new UIDs, up to the time in [before] if another app has the old one since. */
+    internal suspend fun move(moves: Map<Int, Int>, before: Map<Int, Long>) =
+        lock.withLock { dao.move(moves, before.mapValues { epochDay(it.value) }) }
 
     internal suspend fun total(from: Long, to: Long): Long = dao.total(firstDay(from), firstDay(to))
 

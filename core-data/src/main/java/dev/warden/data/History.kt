@@ -12,7 +12,6 @@ import androidx.room.Room
 import dev.warden.engine.Engine
 import dev.warden.engine.NetEvent
 import dev.warden.rules.Owners
-import dev.warden.rules.PackageChange
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,7 +22,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.emptyFlow
@@ -53,10 +51,20 @@ object History {
         val app = context.applicationContext
         dao = Room.databaseBuilder(app, WardenDb::class.java, "warden.db").fallbackToDestructiveMigration(true).build().connections()
         val power = app.getSystemService(PowerManager::class.java)
-        // After a reboot Android gives a removed app's UID to a new one, which must not inherit its history.
+        // What an app did stays its own when its UID changes, and isn't inherited by the next app with that UID.
         scope.launch {
-            Owners.changed.onSubscription { attempt("uids") { dao.appUids() }?.forEach { emit(PackageChange(it)) } }.collect { app ->
-                installedAt(context, app.uid)?.let { attempt("disown") { dao.disown(app.uid, it) } }
+            val prefs = app.getSharedPreferences("history", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(KEY_SORTED, false)) {
+                // Once, for data from before owners were remembered: older than the app there now is "unknown".
+                attempt("sort") {
+                    (dao.uids() + UsageStore.uids()).toSet().forEach { uid ->
+                        installedAt(app, uid)?.let { move(mapOf(uid to -1), mapOf(uid to it)) }
+                    }
+                }
+                prefs.edit().putBoolean(KEY_SORTED, true).apply()
+            }
+            Owners.onMoves { moves ->
+                move(moves, moves.keys.mapNotNull { uid -> installedAt(app, uid)?.let { uid to it } }.toMap())
             }
         }
         scope.launch {
@@ -83,14 +91,21 @@ object History {
                     attempt("prune") {
                         dao.deleteBefore(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(KEEP_DAYS))
                         dao.keepNewest(KEEP_ROWS)
+                        Owners.prune((dao.uids() + UsageStore.uids()).toSet())
                     }
                 }
             }
         }
     }
 
-    private inline fun <T> attempt(what: String, block: () -> T): T? =
-        runCatching(block).onFailure { Log.w("WardenHistory", "$what failed", it) }.getOrNull()
+    private suspend fun move(moves: Map<Int, Int>, before: Map<Int, Long>) {
+        attempt("move") { dao.move(moves, before) }
+        attempt("move usage") { UsageStore.move(moves, before) }
+    }
+
+    private inline fun attempt(what: String, block: () -> Unit) {
+        runCatching(block).onFailure { Log.w("WardenHistory", "$what failed", it) }
+    }
 
     private val visible = MutableStateFlow(false)
     private val shownScreens = AtomicInteger()
@@ -252,6 +267,7 @@ object History {
         bytesUp = bytesUp, bytesDown = bytesDown, latencyMs = latencyMs, failed = failed,
     )
 
+    private const val KEY_SORTED = "sorted_by_owner"
     private const val FLUSH_MS = 1_500L
     private const val TICK_MS = 60_000L
     private const val FLUSH_SCREEN_OFF_MS = 30_000L

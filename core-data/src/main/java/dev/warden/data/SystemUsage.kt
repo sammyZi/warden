@@ -56,7 +56,7 @@ object SystemUsage {
         val kept = UsageStore.keptSince
         val before = if (start < kept) live(context, start, minOf(end, kept)) else emptyList()
         val since = if (end > split) live(context, split, end) else emptyList()
-        val parts = before + UsageStore.apps(context, start, minOf(end, split)) + since
+        val parts = before + UsageStore.apps(start, minOf(end, split)) + since
         return parts.groupBy { it.uid }.map { (uid, a) ->
             AppUsage(uid, a.sumOf { it.wifiUp }, a.sumOf { it.wifiDown }, a.sumOf { it.mobileUp }, a.sumOf { it.mobileDown })
         }
