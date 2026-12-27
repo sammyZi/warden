@@ -204,6 +204,7 @@ private fun SettingsHome(
         }
 
         Section(stringResource(R.string.settings_general)) {
+            PlayTestRow()
             AddTileRow()
             HorizontalDivider(color = c.outline)
             if (!PLAY_BUILD) {
@@ -232,6 +233,8 @@ private fun SettingsHome(
             Text(stringResource(R.string.settings_promise), style = Warden.type.body)
             HorizontalDivider(color = c.outline)
             val context = LocalContext.current
+            LinkRow(DesignR.drawable.ph_star_light, stringResource(R.string.settings_star)) { openPage(context, REPO_URL) }
+            HorizontalDivider(color = c.outline)
             LinkRow(DesignR.drawable.ph_eye_slash_light, stringResource(R.string.settings_privacy)) { openPage(context, PRIVACY_URL) }
             HorizontalDivider(color = c.outline)
             LinkRow(DesignR.drawable.ph_shield_check_light, stringResource(R.string.settings_terms)) { openPage(context, TERMS_URL) }
@@ -408,5 +411,6 @@ private fun openPage(context: Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
+private const val REPO_URL = "https://github.com/sammyZi/warden"
 private const val PRIVACY_URL = "https://github.com/sammyZi/warden/blob/main/PRIVACY.md"
 private const val TERMS_URL = "https://github.com/sammyZi/warden/blob/main/TERMS.md"

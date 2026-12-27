@@ -195,6 +195,9 @@
     <string name="play_test_join">2. Become a tester</string>
     <string name="play_test_install">3. Install from Play</string>
     <string name="play_test_note">Warden\'s developer can see the email address you join with.</string>
+    <string name="settings_star">Like Warden? Star it on GitHub</string>
+    <string name="play_test_row">Help test on Google Play</string>
+    <string name="play_test_row_note">12 testers needed, for 14 days.</string>
     <string name="play_test_later">Not now</string>
     <string name="play_test_never">Don\'t ask again</string>
 </resources>
