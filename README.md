@@ -23,7 +23,7 @@
   <b>2.</b> <a href="https://play.google.com/apps/testing/dev.warden">Become a tester</a>
   &nbsp;→&nbsp;
   <b>3.</b> <a href="https://play.google.com/store/apps/details?id=dev.warden">Install from Google Play</a><br><br>
-  <sub>Steps 2 and 3 work once Google approves the test. Warden's developer can see the email address you join with.</sub>
+  <sub>Warden's developer can see the email address you join with.</sub>
 </td></tr></table>
 
 <p align="center">
