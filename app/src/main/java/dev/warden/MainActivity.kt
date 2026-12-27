@@ -26,6 +26,7 @@ import dev.warden.design.Warden
 import dev.warden.design.WardenTheme
 import dev.warden.data.History
 import dev.warden.rules.Rules
+import dev.warden.settings.UpdateCheck
 
 class MainActivity : ComponentActivity() {
 
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         History.screenStarted()
+        UpdateCheck.checkNow(this)
     }
 
     override fun onStop() {

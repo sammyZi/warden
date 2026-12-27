@@ -158,7 +158,7 @@
     <string name="wg_error">Couldn\'t use it: %1$s</string>
     <string name="wg_unreadable">couldn\'t read it</string>
     <string name="update_row">Update alerts</string>
-    <string name="update_row_note">Checks GitHub daily.</string>
+    <string name="update_row_note">Checks GitHub daily and when you open Warden.</string>
     <string name="update_channel">New versions</string>
     <string name="update_title">Warden %1$s is out</string>
     <string name="update_text">Tap to see what\'s new and download it.</string>
@@ -189,7 +189,7 @@
     <string name="err_not_https">Needs a full https:// address</string>
     <string name="err_already_added">That list is already added</string>
 
-    <string name="play_test_title">Help Warden get on *Google Play*</string>
+    <string name="play_test_title">Help Warden get on Google Play</string>
     <string name="play_test_body">Google wants 12 people to test Warden for 14 days in a row before it can launch there. Use the same Google account for all three steps, and please stay in the test for the full 14 days.</string>
     <string name="play_test_group">1. Join the test group</string>
     <string name="play_test_join">2. Become a tester</string>

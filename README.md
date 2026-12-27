@@ -61,7 +61,7 @@
 - **Private DNS warning** when Android's own setting would bypass Warden, with a link to fix it.
 - **Survives network changes**, rebuilding itself when you move between IPv4-only and IPv6 networks.
 - **Quick Settings tile** to turn protection on or off from the notification shade.
-- **Update alerts**: a daily check for a new release on GitHub (switch it off in Settings).
+- **Update alerts**: a check for a new release on GitHub, daily and when you open Warden (switch it off in Settings).
 
 **Built to be light and private**
 - No account, no analytics, no ads, no cloud. Nothing about your traffic leaves the phone.
@@ -105,7 +105,7 @@ flowchart LR
 
 - No account, no analytics, no automatic crash reporting, no ads, no cloud. After a crash, a report stays
   on your phone until you choose to copy it.
-- Warden's own network calls: a daily update check to GitHub (on by default, can be switched off),
+- Warden's own network calls: an update check to GitHub, daily and when you open Warden (on by default, can be switched off),
   blocklists you switch on, lookups to the DNS server you pick, and Tor or your WireGuard server only for
   apps you route there.
 - Warden never decrypts HTTPS. It sees *where* apps connect (domain, IP, port), never *what* they send.

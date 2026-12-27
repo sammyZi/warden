@@ -24,7 +24,8 @@ import java.net.URL
 import dev.warden.design.R as DesignR
 
 /**
- * On by default (the user can switch it off in Settings): once a day, ask GitHub for Warden's latest release and post a notification
+ * On by default (the user can switch it off in Settings): each time Warden opens and once a day, ask GitHub
+ * for Warden's latest release and post a notification
  * when it's newer than this install. Only a version check (one request to api.github.com, which sees
  * your IP); nothing is downloaded or installed. Pre-releases are skipped (GitHub's "latest" excludes them).
  */
@@ -39,9 +40,17 @@ object UpdateCheck {
             return
         }
         schedule(context)
-        // Check right away too, so a pending update shows now rather than up to a day later.
+        checkNow(context) // so a pending update shows now rather than up to a day later
+    }
+
+    /** Called each time Warden comes on screen. Offline or refused: the next one tries again. */
+    fun checkNow(context: Context) {
+        if (PLAY_BUILD || !enabled(context)) return
         val app = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch { runCatching { check(app) } }
+        CoroutineScope(Dispatchers.IO).launch {
+            PlayTest.refresh(app) // from what the last check said, in case this one fails
+            runCatching { check(app) }.onFailure { Log.w("WardenUpdate", "check failed", it) }
+        }
     }
 
     /** Called on every app start: a periodic job doesn't survive a reboot unless re-added. */
