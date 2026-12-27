@@ -13,11 +13,11 @@
     <string name="onb_local_title">A firewall that lives on *your phone*</string>
     <string name="onb_local_body">Warden uses Android\'s VPN slot to see each connection your apps make. It\'s a local VPN: your traffic never goes to a server of ours, because there isn\'t one.</string>
     <string name="onb_private_title">*Nothing* leaves your phone</string>
-    <string name="onb_private_body">No account, no analytics, no cloud. The only downloads are blocklists you choose, and you can switch those off.</string>
+    <string name="onb_private_body">No account, no analytics, no cloud. Your history and rules stay on this phone.</string>
     <string name="onb_tls_title">*Where*, never what</string>
     <string name="onb_tls_body">Warden reads destinations, like graph.facebook.com. It never decrypts HTTPS, so your messages and passwords stay sealed.</string>
     <string name="onb_vpn_title">Allow the *local VPN*</string>
-    <string name="onb_vpn_body">Android asks once. Only one VPN app can run at a time, so Warden can\'t run alongside another VPN.</string>
+    <string name="onb_vpn_body">Warden uses Android\'s VPN service to see which app makes each connection and where it goes, and to block it or let it through by your rules. This happens on your phone, and none of it is sent to us. Your traffic goes through Tor or a VPN server only if you choose one.\n\nOnly one VPN app can run at a time.</string>
     <string name="onb_notif_title">One *quiet* notification</string>
     <string name="onb_notif_body">Android requires it while Warden runs. It shows what\'s been blocked and has a Stop button.</string>
     <string name="onb_battery_title">Keep Warden *running*</string>

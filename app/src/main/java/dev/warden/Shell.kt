@@ -2,6 +2,7 @@ package dev.warden
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.VpnService
@@ -46,6 +47,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,6 +92,9 @@ import dev.warden.design.PowerState
 import dev.warden.design.Radii
 import dev.warden.design.Spacing
 import dev.warden.design.Warden
+import dev.warden.design.WardenButton
+import dev.warden.design.highlighted
+import dev.warden.design.ButtonKind
 import dev.warden.design.ThemeMode
 import dev.warden.design.glow
 import dev.warden.data.History
@@ -350,6 +355,19 @@ private fun rememberPower(running: Boolean): Pair<PowerState, () -> Unit> {
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == Activity.RESULT_OK) WardenVpnService.start(context) else connecting = false
     }
+    var ask by remember { mutableStateOf<Intent?>(null) }
+    ask?.let { request ->
+        VpnReason(
+            onAllow = {
+                ask = null
+                consent.launch(request)
+            },
+            onDismiss = {
+                ask = null
+                connecting = false
+            },
+        )
+    }
     LaunchedEffect(running) { if (running) connecting = false }
     LaunchedEffect(connecting) {
         if (connecting) {
@@ -367,10 +385,24 @@ private fun rememberPower(running: Boolean): Pair<PowerState, () -> Unit> {
             running -> WardenVpnService.stop(context)
             !connecting -> {
                 connecting = true
-                VpnService.prepare(context)?.let(consent::launch) ?: WardenVpnService.start(context)
+                ask = VpnService.prepare(context)
+                if (ask == null) WardenVpnService.start(context)
             }
         }
     }
+}
+
+/** Says what the VPN is for, each time before Android asks: Google Play requires it, and the intro can be skipped. */
+@Composable
+private fun VpnReason(onAllow: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(highlighted(stringResource(R.string.onb_vpn_title)), style = Warden.type.title) },
+        text = { Text(stringResource(R.string.onb_vpn_body), style = Warden.type.body) },
+        confirmButton = { WardenButton(stringResource(R.string.onb_vpn_action), onAllow, kind = ButtonKind.Text) },
+        dismissButton = { WardenButton(stringResource(R.string.onb_not_now), onDismiss, kind = ButtonKind.Text) },
+        containerColor = Warden.colors.surface,
+    )
 }
 
 /** UID to a human app name and icon, cached. :core-attribution takes this over in Milestone 4. */

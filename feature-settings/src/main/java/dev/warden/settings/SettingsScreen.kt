@@ -72,6 +72,7 @@ import dev.warden.rules.AppRules
 import dev.warden.rules.BlocklistSource
 import dev.warden.rules.BlocklistState
 import dev.warden.rules.Blocklists
+import dev.warden.rules.PLAY_BUILD
 import dev.warden.rules.Rules
 import java.text.NumberFormat
 import dev.warden.design.R as DesignR
@@ -166,13 +167,15 @@ private fun SettingsHome(
                     stringResource(R.string.settings_sq_skipped),
                     Modifier.weight(1f),
                 )
-                StatSquare(
-                    DesignR.drawable.ph_shield_check,
-                    c.palette[0],
-                    lists.values.count { it.enabled },
-                    stringResource(R.string.settings_sq_lists),
-                    Modifier.weight(1f),
-                )
+                if (!PLAY_BUILD) {
+                    StatSquare(
+                        DesignR.drawable.ph_shield_check,
+                        c.palette[0],
+                        lists.values.count { it.enabled },
+                        stringResource(R.string.settings_sq_lists),
+                        Modifier.weight(1f),
+                    )
+                }
             }
         }
 
@@ -205,8 +208,10 @@ private fun SettingsHome(
         Section(stringResource(R.string.settings_general)) {
             AddTileRow()
             HorizontalDivider(color = c.outline)
-            UpdateRow()
-            HorizontalDivider(color = c.outline)
+            if (!PLAY_BUILD) {
+                UpdateRow()
+                HorizontalDivider(color = c.outline)
+            }
             LinkRow(DesignR.drawable.ph_device_mobile_light, stringResource(R.string.settings_replay_intro), onReplayIntro)
             HorizontalDivider(color = c.outline)
             DeleteRow(

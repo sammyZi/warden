@@ -22,6 +22,12 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
+/**
+ * The Google Play version. Play bans apps that block ads in other apps or that update outside the store,
+ * so it has no blocklists and no update check. A constant: R8 drops what it switches off.
+ */
+const val PLAY_BUILD: Boolean = BuildConfig.PLAY
+
 /** A downloadable list. Nothing is bundled: lists come from their publishers when switched on. */
 data class BlocklistSource(val id: String, val name: String, val url: String, val license: String, val custom: Boolean = false)
 
@@ -38,7 +44,7 @@ data class BlocklistState(
  * (switches). Both live in one process, so this is a plain object; [init] is idempotent.
  */
 object Blocklists {
-    val catalog = listOf(
+    val catalog = if (PLAY_BUILD) emptyList() else listOf(
         BlocklistSource(
             "hagezi-light", "HaGeZi Light",
             "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/light-onlydomains.txt", "GPL-3.0",
@@ -71,7 +77,7 @@ object Blocklists {
     fun isBlocked(domain: String): Boolean = matcher.matches(domain)
 
     fun init(context: Context) {
-        if (!started.compareAndSet(false, true)) return
+        if (PLAY_BUILD || !started.compareAndSet(false, true)) return // none, not even ones saved by the GitHub version
         val app = context.applicationContext
         dir = File(app.filesDir, "blocklists").apply { mkdirs() }
         prefs = app.getSharedPreferences("blocklists", Context.MODE_PRIVATE)

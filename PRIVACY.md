@@ -40,6 +40,8 @@ Warden's own traffic goes straight to these services, each with its own privacy 
 | Tor | Only while an app is set to Tor | The Tor network. Relays see encrypted traffic; exits see where it goes, not who you are |
 | Your VPN | Only while an app uses it | The WireGuard server you added, run by you or your provider |
 
+The Google Play version has no update check and no blocklists, so it never makes those two connections.
+
 Nothing else is sent anywhere. There is no telemetry and no automatic crash reporting.
 
 ## Permissions

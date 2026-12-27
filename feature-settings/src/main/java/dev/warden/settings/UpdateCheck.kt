@@ -13,6 +13,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import dev.warden.rules.PLAY_BUILD
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,6 +46,10 @@ object UpdateCheck {
 
     /** Called on every app start: a periodic job doesn't survive a reboot unless re-added. */
     fun ensureScheduled(context: Context) {
+        if (PLAY_BUILD) {
+            context.getSystemService(JobScheduler::class.java).cancel(JOB_ID) // left by the GitHub version
+            return
+        }
         if (enabled(context) && context.getSystemService(JobScheduler::class.java).getPendingJob(JOB_ID) == null) {
             schedule(context)
         }
@@ -61,6 +66,7 @@ object UpdateCheck {
 
     /** Checks now; returns the newer tag it notified about, or null. Blocking: call off the main thread. */
     internal fun check(context: Context): String? {
+        if (PLAY_BUILD) return null
         val conn = URL(LATEST).openConnection() as HttpURLConnection
         val json = try {
             conn.connectTimeout = TIMEOUT_MS

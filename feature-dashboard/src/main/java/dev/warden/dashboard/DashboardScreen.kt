@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import dev.warden.rules.AppRules
+import dev.warden.rules.PLAY_BUILD
 import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
@@ -141,7 +142,7 @@ fun DashboardScreen(
                 LockdownButton(Modifier.weight(1f).fillMaxHeight())
             }
             PrivateDnsWarning()
-            if (!blocklistsOn) {
+            if (!blocklistsOn && !PLAY_BUILD) {
                 // Nothing is blocked until a list is on; say so where the zero shows up.
                 Spacer(Modifier.height(Spacing.m))
                 Tile(Modifier.fillMaxWidth(), onClick = { tool = Tool.Blocklists }) {
