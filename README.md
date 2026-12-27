@@ -16,14 +16,15 @@
 </p>
 
 <table align="center"><tr><td align="center">
-  <b>▶️ Help Warden get on Google Play</b><br>
+  <h3><img src="https://www.gstatic.com/android/market_images/web/favicon_v3.ico" alt="" width="24" height="24" align="top"> Help Warden get on Google Play</h3>
   Google wants 12 people to test it for 14 days in a row. Use the same Google account for all three steps.<br><br>
   <b>1.</b> <a href="https://groups.google.com/g/app-testing57">Join the test group</a>
   &nbsp;→&nbsp;
   <b>2.</b> <a href="https://play.google.com/apps/testing/dev.warden">Become a tester</a>
   &nbsp;→&nbsp;
-  <b>3.</b> <a href="https://play.google.com/store/apps/details?id=dev.warden">Install from Google Play</a><br><br>
-  <sub>Warden's developer can see the email address you join with.</sub>
+  <b>3.</b> Install it:<br>
+  <a href="https://play.google.com/store/apps/details?id=dev.warden"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" width="230"></a><br>
+  <sub>Warden's developer can see the email address you join with.<br>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
 </td></tr></table>
 
 <p align="center">
