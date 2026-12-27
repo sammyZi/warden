@@ -23,7 +23,8 @@ android {
     // plus a universal APK for anyone unsure which to pick.
     splits {
         abi {
-            isEnable = true
+            // Not for Google Play's app bundle: Play splits it itself, and the build fails with both.
+            isEnable = gradle.startParameter.taskNames.none { it.contains("bundle", ignoreCase = true) }
             reset()
             include("arm64-v8a", "armeabi-v7a")
             isUniversalApk = true
