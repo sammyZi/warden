@@ -104,6 +104,7 @@ import dev.warden.rules.Owners
 import dev.warden.engine.WardenVpnService
 import dev.warden.logs.LogScreen
 import dev.warden.map.MapScreen
+import dev.warden.settings.PlayTestPrompt
 import dev.warden.settings.SettingsScreen
 import dev.warden.settings.VpnScreen
 import dev.warden.settings.BlocklistsScreen
@@ -161,6 +162,7 @@ internal fun Shell(themeMode: ThemeMode, onThemeMode: (ThemeMode) -> Unit, onRep
         }
     }
     val reduceMotion = Warden.reduceMotion
+    PlayTestPrompt()
 
     // Content fills the screen and scrolls under a floating liquid-glass tab bar.
     val haze = rememberHazeState()

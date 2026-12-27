@@ -77,6 +77,7 @@ object UpdateCheck {
         } finally {
             conn.disconnect()
         }
+        PlayTest.save(context, PlayTest.isOpen(json.optString("body")))
         val tag = json.optString("tag_name")
         val installed = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
         val p = prefs(context)

@@ -15,7 +15,10 @@ android {
         applicationId = "dev.warden"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.compileSdk.get().toInt()
-        versionCode = 8
+        // Google Play's version (see PLAY_BUILD) is always one higher, so Play can install it over the GitHub one.
+        val play = providers.gradleProperty("play").isPresent ||
+            gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
+        versionCode = if (play) 8 else 7
         versionName = "0.3.2"
     }
 
