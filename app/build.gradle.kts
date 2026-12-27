@@ -15,7 +15,7 @@ android {
         applicationId = "dev.warden"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.compileSdk.get().toInt()
-        versionCode = 7
+        versionCode = 8
         versionName = "0.3.2"
     }
 

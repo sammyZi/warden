@@ -72,7 +72,6 @@ import java.text.NumberFormat
 import dev.warden.rules.Blocklists
 import androidx.compose.foundation.layout.Spacer
 import dev.warden.rules.Owners
-import dev.warden.rules.PLAY_BUILD
 import dev.warden.rules.Routing
 import dev.warden.rules.Route
 import dev.warden.rules.appsOn
@@ -120,7 +119,7 @@ internal fun ToolsGrid(range: Range, vpnCountry: suspend (ip: String) -> String?
     val p = Warden.colors.palette
     val hues = listOf(Warden.colors.blocked, p[0], p[3], p[4])
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        Tool.entries.filter { it != Tool.Blocklists || !PLAY_BUILD }.chunked(PER_ROW).forEach { row ->
+        Tool.entries.chunked(PER_ROW).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 row.forEach { tool ->
                     val (value, caption) = values.getValue(tool)

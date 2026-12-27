@@ -167,15 +167,13 @@ private fun SettingsHome(
                     stringResource(R.string.settings_sq_skipped),
                     Modifier.weight(1f),
                 )
-                if (!PLAY_BUILD) {
-                    StatSquare(
-                        DesignR.drawable.ph_shield_check,
-                        c.palette[0],
-                        lists.values.count { it.enabled },
-                        stringResource(R.string.settings_sq_lists),
-                        Modifier.weight(1f),
-                    )
-                }
+                StatSquare(
+                    DesignR.drawable.ph_shield_check,
+                    c.palette[0],
+                    lists.values.count { it.enabled },
+                    stringResource(R.string.settings_sq_lists),
+                    Modifier.weight(1f),
+                )
             }
         }
 

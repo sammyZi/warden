@@ -16,6 +16,9 @@ enum class Verdict { Allow, Block }
 /** What the user picked for one domain, as seen from one app. */
 enum class DomainChoice { Default, AllowHere, BlockHere, AllowEverywhere, BlockEverywhere }
 
+/** The Google Play version: no update check, as Play updates it and bans any other way. A constant, so R8 drops the check. */
+const val PLAY_BUILD: Boolean = BuildConfig.PLAY
+
 /**
  * Custom domain rules plus the one place that decides. Precedence (spec):
  * per-app domain rule > per-app network rule > global domain rule > blocklists > allow.
